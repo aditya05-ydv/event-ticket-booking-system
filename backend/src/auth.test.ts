@@ -189,3 +189,83 @@ describe('Login API', () => {
     expect(response.status).toBe(400)
   })
 })
+
+describe('Protected API access', () => {
+  it('rejects requests without an authentication token', async () => {
+    const response = await request(app)
+      .get('/api/events')
+
+    expect(response.status).toBe(401)
+  })
+
+  it('rejects requests with an invalid token', async () => {
+    const response = await request(app)
+      .get('/api/events')
+      .set('Authorization', 'Bearer invalid-token')
+
+    expect(response.status).toBe(401)
+  })
+
+  it('rejects tokens belonging to deleted users', async () => {
+    const user = {
+      name: 'Deleted User',
+      email: 'deleted@example.com',
+      password: 'SecureTest123',
+    }
+
+    const registration = await request(app)
+      .post('/api/auth/register')
+      .send(user)
+
+    expect(registration.status).toBe(201)
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: user.email,
+        password: user.password,
+      })
+
+    expect(login.status).toBe(200)
+
+    await mongoose.connection.collection('users').deleteOne({
+      email: user.email,
+    })
+
+    const response = await request(app)
+      .get('/api/events')
+      .set('Authorization', `Bearer ${login.body.token}`)
+
+    expect(response.status).toBe(401)
+  })
+
+  it('prevents normal users from creating events', async () => {
+    const user = {
+      name: 'Regular User',
+      email: 'regular@example.com',
+      password: 'SecureTest123',
+    }
+
+    const registration = await request(app)
+      .post('/api/auth/register')
+      .send(user)
+
+    expect(registration.status).toBe(201)
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: user.email,
+        password: user.password,
+      })
+
+    expect(login.status).toBe(200)
+
+    const response = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .send({})
+
+    expect(response.status).toBe(403)
+  })
+})
