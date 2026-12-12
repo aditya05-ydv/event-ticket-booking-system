@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/useAuth'
 import { apiRequest } from '../services/api'
+import TicketBooking from '../components/TicketBooking'
 
 interface Event {
   _id: string
@@ -48,6 +49,12 @@ function EventsDashboard() {
   const [searchParams, setSearchParams] = useSearchParams()
 const [filterError, setFilterError] = useState('')
   const [result, setResult] = useState<EventsResult | null>(null)
+  const [refreshVersion, setRefreshVersion] = useState(0)
+
+// Retrieve updated seat availability after a successful booking.
+function refreshEvents() {
+  setRefreshVersion((previous) => previous + 1)
+}
 
   // Forward only filters supported by the backend API.
   const filters = new URLSearchParams()
@@ -182,7 +189,7 @@ function handleClearFilters() {
       })
 
     return () => controller.abort()
-  }, [endpoint, token, requestKey])
+  }, [endpoint, token, requestKey, refreshVersion])
 
   // Prevent outdated results from appearing after a filter change.
   const currentResult =
@@ -451,9 +458,19 @@ function handleClearFilters() {
                     >
                       {event.seatsAvailable > 0
                         ? `${event.seatsAvailable} seats left`
-                        : 'Sold out'}
+                                               : 'Sold out'}
                     </span>
                   </div>
+
+                  {/* Allow users to book tickets for this event. */}
+                  <TicketBooking
+                    eventId={event._id}
+                    eventName={event.name}
+                    ticketPrice={event.ticketPrice}
+                    seatsAvailable={event.seatsAvailable}
+                    eventDate={event.date}
+                    onBooked={refreshEvents}
+                  />
                 </div>
               </article>
             ))}
