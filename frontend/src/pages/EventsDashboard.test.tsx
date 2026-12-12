@@ -320,3 +320,46 @@ describe('Event date range filters', () => {
     )
   })
 })
+
+describe('Navbar filter preservation', () => {
+  it('preserves advanced filters when searching by event name', async () => {
+    createSession()
+    renderDashboard('/?venue=Delhi&minPrice=500')
+
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: /search events/i }),
+      'Music',
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /^search events$/i }),
+    )
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/events/search?name=Music&venue=Delhi&minPrice=500',
+        expect.objectContaining({
+          token: 'test-jwt-token',
+        }),
+      )
+    })
+  })
+
+  it('preserves existing filters when changing event category', async () => {
+    createSession()
+    renderDashboard('/?name=Music&venue=Delhi&maxPrice=2000')
+
+    await userEvent.click(
+      screen.getByRole('link', { name: /^concerts$/i }),
+    )
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/events/search?name=Music&venue=Delhi&category=concert&maxPrice=2000',
+        expect.objectContaining({
+          token: 'test-jwt-token',
+        }),
+      )
+    })
+  })
+})
