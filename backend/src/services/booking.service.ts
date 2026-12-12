@@ -127,3 +127,100 @@ export async function getUserBookings(userId: string) {
     .lean()
     .exec()
 }
+export async function cancelBooking(
+  userId: string,
+  bookingId: string,
+) {
+  // Booking cancellation and seat restoration must commit together.
+  return mongoose.connection.transaction(async (session) => {
+    const now = new Date()
+
+    // Enforce ownership at the database query level.
+    const booking = await Booking.findOne({
+      _id: bookingId,
+      user: userId,
+    })
+      .session(session)
+      .exec()
+
+    if (!booking) {
+      return { status: 'not_found' } as const
+    }
+
+    // Prevent repeated cancellation of the same booking.
+    if (booking.status === 'cancelled') {
+      return { status: 'already_cancelled' } as const
+    }
+
+    // Atomically restore seats only if the event has not started
+    // and the resulting inventory remains within safe integer limits.
+    const event = await Event.findOneAndUpdate(
+      {
+        _id: booking.event,
+        date: { $gt: now },
+        seatsAvailable: {
+          $lte: Number.MAX_SAFE_INTEGER - booking.tickets,
+        },
+      },
+      {
+        $inc: {
+          seatsAvailable: booking.tickets,
+        },
+      },
+      {
+        session,
+        returnDocument: 'after',
+      },
+    ).exec()
+
+    if (!event) {
+      const existingEvent = await Event.findById(booking.event)
+        .session(session)
+        .lean()
+        .exec()
+
+      if (!existingEvent) {
+        return { status: 'event_not_found' } as const
+      }
+
+      if (existingEvent.date <= now) {
+        return { status: 'event_started' } as const
+      }
+
+      return { status: 'inventory_overflow' } as const
+    }
+
+    // Only confirmed bookings can transition to cancelled.
+    // Concurrent transaction conflicts are retried by Mongoose.
+    const cancelledBooking = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        user: userId,
+        status: 'confirmed',
+      },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelledAt: now,
+        },
+      },
+      {
+        session,
+        returnDocument: 'after',
+        runValidators: true,
+      },
+    ).exec()
+
+    // Throwing here aborts the transaction and reverses seat restoration.
+    if (!cancelledBooking) {
+      throw new Error(
+        'Booking state changed during cancellation',
+      )
+    }
+
+    return {
+      status: 'success',
+      booking: cancelledBooking,
+    } as const
+  })
+}
