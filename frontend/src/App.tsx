@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/RegisterPage'
 
 function App() {
   return (
@@ -8,7 +9,7 @@ function App() {
       <Route element={<MainLayout />}>
         <Route path="/" element={<h1>Explore Events</h1>} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<h1>Register</h1>} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="/my-bookings" element={<h1>My Bookings</h1>} />
       </Route>
 
