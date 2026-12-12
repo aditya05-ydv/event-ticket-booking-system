@@ -357,3 +357,60 @@ describe('Booking transaction rollback', () => {
     expect(bookingCount).toBe(0)
   })
 })
+describe('Booking persistence failure', () => {
+  it('rolls back seat deduction when MongoDB rejects a booking insert', async () => {
+    const event = await createTestEvent({
+      seatsAvailable: 10,
+    })
+
+    const firstResponse = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    expect(firstResponse.status).toBe(201)
+
+    const bookings = mongoose.connection.collection('bookings')
+
+    // Introduce a temporary database constraint to force a real write failure.
+    // Restrict the constraint to this event to avoid affecting other tests.
+    const indexName = await bookings.createIndex(
+      { event: 1, user: 1 },
+      {
+        unique: true,
+        name: 'test_booking_write_failure',
+        partialFilterExpression: {
+          event: event._id,
+        },
+      },
+    )
+
+    try {
+      // Seat deduction succeeds inside the transaction,
+      // but MongoDB rejects the duplicate booking insert.
+      const response = await request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 3 })
+
+      expect(response.status).toBe(500)
+
+      const updatedEvent = await Event.findById(event.id)
+
+      // The failed transaction must preserve the previously committed inventory.
+      expect(updatedEvent?.seatsAvailable).toBe(8)
+
+      const records = await bookings
+        .find({ event: event._id })
+        .toArray()
+
+      // Only the original successful booking should remain.
+      expect(records).toHaveLength(1)
+      expect(records[0]?.tickets).toBe(2)
+      expect(records[0]?.status).toBe('confirmed')
+    } finally {
+      // Remove the temporary constraint even if an assertion fails.
+      await bookings.dropIndex(indexName)
+    }
+  })
+})
