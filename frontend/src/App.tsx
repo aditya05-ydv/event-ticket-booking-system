@@ -1,12 +1,13 @@
 import { Routes, Route } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
+import LoginPage from './pages/LoginPage'
 
 function App() {
   return (
     <Routes>
       <Route element={<MainLayout />}>
         <Route path="/" element={<h1>Explore Events</h1>} />
-        <Route path="/login" element={<h1>Login</h1>} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<h1>Register</h1>} />
         <Route path="/my-bookings" element={<h1>My Bookings</h1>} />
       </Route>
