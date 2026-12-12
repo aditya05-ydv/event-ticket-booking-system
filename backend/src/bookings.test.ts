@@ -777,3 +777,106 @@ describe('Ticket Cancellation API', () => {
     expect(updatedEvent?.seatsAvailable).toBe(7)
   })
 })
+
+describe('Event deletion safety', () => {
+  async function createAdminToken() {
+    const admin = await User.create({
+      name: 'Event Admin',
+      email: `${randomUUID()}@example.com`,
+      password: 'unused-test-password-hash',
+      role: 'admin',
+    })
+
+    return generateToken(admin.id)
+  }
+
+  it('prevents deletion of events with confirmed bookings', async () => {
+    const adminToken = await createAdminToken()
+    const event = await createTestEvent()
+
+    const bookingResponse = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    expect(bookingResponse.status).toBe(201)
+
+    const response = await request(app)
+      .delete(`/api/events/${event.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+
+    expect(response.status).toBe(409)
+
+    // Preserve the event and its inventory for existing bookings.
+    const existingEvent = await Event.findById(event.id)
+
+    expect(existingEvent).not.toBeNull()
+    expect(existingEvent?.seatsAvailable).toBe(8)
+  })
+
+  it('preserves events associated with cancelled booking history', async () => {
+    const adminToken = await createAdminToken()
+    const event = await createTestEvent()
+
+    const bookingResponse = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    expect(bookingResponse.status).toBe(201)
+
+    const bookingId = bookingResponse.body.booking._id
+
+    const cancellation = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(cancellation.status).toBe(200)
+
+    const response = await request(app)
+      .delete(`/api/events/${event.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+
+    expect(response.status).toBe(409)
+
+    // Cancelled bookings still require their associated event details.
+    expect(await Event.findById(event.id)).not.toBeNull()
+  })
+
+  it('prevents orphaned bookings during concurrent booking and deletion', async () => {
+    const adminToken = await createAdminToken()
+    const event = await createTestEvent()
+
+    // Competing operations must not leave a booking without an event.
+    const [bookingResponse, deletionResponse] = await Promise.all([
+      request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 2 }),
+
+      request(app)
+        .delete(`/api/events/${event.id}`)
+        .set('Authorization', `Bearer ${adminToken}`),
+    ])
+
+    const existingEvent = await Event.findById(event.id)
+
+    const bookingCount = await mongoose.connection
+      .collection('bookings')
+      .countDocuments({ event: event._id })
+
+    // Either booking wins and deletion is rejected,
+    // or deletion wins and booking is rejected.
+    if (bookingResponse.status === 201) {
+      expect(deletionResponse.status).toBe(409)
+      expect(existingEvent).not.toBeNull()
+      expect(existingEvent?.seatsAvailable).toBe(8)
+      expect(bookingCount).toBe(1)
+    } else {
+      expect(bookingResponse.status).toBe(404)
+      expect(deletionResponse.status).toBe(200)
+      expect(existingEvent).toBeNull()
+      expect(bookingCount).toBe(0)
+    }
+  }, 10000)
+})
