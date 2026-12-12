@@ -24,25 +24,40 @@ function handleLogout() {
   const params = new URLSearchParams(location.search)
   const selectedCategory = params.get('category') ?? ''
   const searchQuery = params.get('name') ?? ''
+// Update the category without discarding other active filters.
+function getCategoryLink(category: string) {
+  const nextParams = new URLSearchParams(location.search)
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const formData = new FormData(event.currentTarget)
-    const query = String(formData.get('search') ?? '').trim()
-    const searchParams = new URLSearchParams()
-
-    if (query) searchParams.set('name', query)
-
-    if (selectedCategory) {
-      searchParams.set('category', selectedCategory)
-    }
-
-    navigate({
-      pathname: '/',
-      search: searchParams.toString(),
-    })
+  if (category) {
+    nextParams.set('category', category)
+  } else {
+    nextParams.delete('category')
   }
+
+  const query = nextParams.toString()
+
+  return query ? `/?${query}` : '/'
+}
+ function handleSearch(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault()
+
+  const formData = new FormData(event.currentTarget)
+  const query = String(formData.get('search') ?? '').trim()
+
+  // Preserve existing filters when updating the event name.
+  const searchParams = new URLSearchParams(location.search)
+
+  if (query) {
+    searchParams.set('name', query)
+  } else {
+    searchParams.delete('name')
+  }
+
+  navigate({
+    pathname: '/',
+    search: searchParams.toString(),
+  })
+}
 
   return (
     <header className="sticky top-0 z-40 border-t-4 border-[#343746] bg-white">
@@ -175,26 +190,22 @@ function handleLogout() {
             selectedCategory === category.value
 
           return (
-            <Link
-              key={category.label}
-              to={
-                category.value
-                  ? `/?category=${category.value}`
-                  : '/'
-              }
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative shrink-0 py-4 font-semibold transition-colors ${
-                isActive
-                  ? 'text-[#7024F8]'
-                  : 'text-[#141414] hover:text-[#7024F8]'
-              }`}
-            >
-              {category.label}
+           <Link
+  key={category.label}
+  to={getCategoryLink(category.value)}
+  aria-current={isActive ? 'page' : undefined}
+  className={`relative shrink-0 py-4 font-semibold transition-colors ${
+    isActive
+      ? 'text-[#7024F8]'
+      : 'text-[#141414] hover:text-[#7024F8]'
+  }`}
+>
+  {category.label}
 
-              {isActive && (
-                <span className="absolute inset-x-0 bottom-0 h-1 rounded-t-full bg-[#7024F8]" />
-              )}
-            </Link>
+  {isActive && (
+    <span className="absolute inset-x-0 bottom-0 h-1 rounded-t-full bg-[#7024F8]" />
+  )}
+</Link>
           )
         })}
 
