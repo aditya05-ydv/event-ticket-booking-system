@@ -112,3 +112,18 @@ export async function bookEvent(
     } as const
   })
 }
+
+export async function getUserBookings(userId: string) {
+  // Filter by authenticated user ID to prevent unauthorized access
+  // to other users' booking records.
+  return Booking.find({ user: userId })
+    .populate({
+      path: 'event',
+      select: 'eventCode name venue category date',
+    })
+    // Use the booking ID as a tie-breaker for deterministic ordering.
+    .sort({ createdAt: -1, _id: -1 })
+    // Return plain objects because booking history is read-only.
+    .lean()
+    .exec()
+}

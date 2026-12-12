@@ -1,6 +1,7 @@
 import express from 'express'
 import authRoutes from './routes/auth.routes.js'
 import eventRoutes from './routes/event.routes.js'
+import bookingRoutes from './routes/booking.routes.js'
 
 const app = express()
 
@@ -12,5 +13,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes)
 app.use('/api/events', eventRoutes)
+// Mount authenticated booking history and cancellation routes.
+app.use('/api/bookings', bookingRoutes)
 
 export default app
