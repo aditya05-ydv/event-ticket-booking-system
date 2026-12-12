@@ -134,65 +134,69 @@ function MyBookings() {
   }, [nextEventStart, currentTime])
 
   // Cancel only confirmed bookings before their event starts.
-  async function handleCancelBooking(booking: Booking) {
-    if (!token || cancellingId || booking.status !== 'confirmed') {
-      return
-    }
-
-    setActionError('')
-    setSuccess('')
-
-    if (new Date(booking.event.date).getTime() <= Date.now()) {
-      setCurrentTime(Date.now())
-      setActionError('This event has already started.')
-      return
-    }
-
-    setCancellingId(booking._id)
-
-    try {
-      const response = await apiRequest<CancellationResponse>(
-        `/bookings/${booking._id}/cancel`,
-        {
-          method: 'POST',
-          token,
-        },
-      )
-
-      // Preserve populated event details while updating the booking status.
-      setResult((previous) => {
-        if (!previous || previous.token !== token) {
-          return previous
-        }
-
-        return {
-          ...previous,
-          bookings: previous.bookings.map((item) =>
-            item._id === booking._id
-              ? {
-                  ...item,
-                  status: 'cancelled',
-                  cancelledAt: response.booking.cancelledAt,
-                }
-              : item,
-          ),
-        }
-      })
-
-      setSuccess('Booking cancelled successfully.')
-
-      // Synchronize booking history with the latest server state.
-      setRefreshVersion((previous) => previous + 1)
-    } catch (error: unknown) {
-      setActionError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to cancel booking. Please try again.',
-      )
-    } finally {
-      setCancellingId(null)
-    }
+  async function handleCancelBooking(
+  booking: Booking,
+  cancellationTime: number,
+) {
+  if (!token || cancellingId || booking.status !== 'confirmed') {
+    return
   }
+
+  setActionError('')
+  setSuccess('')
+
+  // Validate eligibility using the actual cancellation request time.
+  if (new Date(booking.event.date).getTime() <= cancellationTime) {
+    setCurrentTime(cancellationTime)
+    setActionError('This event has already started.')
+    return
+  }
+
+  setCancellingId(booking._id)
+
+  try {
+    const response = await apiRequest<CancellationResponse>(
+      `/bookings/${booking._id}/cancel`,
+      {
+        method: 'POST',
+        token,
+      },
+    )
+
+    // Preserve populated event details while updating the booking status.
+    setResult((previous) => {
+      if (!previous || previous.token !== token) {
+        return previous
+      }
+
+      return {
+        ...previous,
+        bookings: previous.bookings.map((item) =>
+          item._id === booking._id
+            ? {
+                ...item,
+                status: 'cancelled',
+                cancelledAt: response.booking.cancelledAt,
+              }
+            : item,
+        ),
+      }
+    })
+
+    setSuccess('Booking cancelled successfully.')
+
+    // Synchronize booking history with the latest server state.
+    setRefreshVersion((previous) => previous + 1)
+  } catch (error: unknown) {
+    setActionError(
+      error instanceof Error
+        ? error.message
+        : 'Unable to cancel booking. Please try again.',
+    )
+  } finally {
+    setCancellingId(null)
+  }
+}
 
   return (
     <section className="mx-auto max-w-6xl px-5 py-8 lg:px-10">
@@ -391,7 +395,7 @@ function MyBookings() {
                     <button
                       type="button"
                       disabled={cancellingId !== null}
-                      onClick={() => handleCancelBooking(booking)}
+                      onClick={() => handleCancelBooking(booking, Date.now())}
                       className="cursor-pointer rounded-full border border-red-200 px-5 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {cancellingId === booking._id
