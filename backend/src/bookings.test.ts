@@ -1,0 +1,305 @@
+import 'dotenv/config'
+import mongoose from 'mongoose'
+import request from 'supertest'
+import { randomUUID } from 'node:crypto'
+import { beforeAll, afterAll, describe, it, expect } from 'vitest'
+import app from './app.js'
+import { User } from './models/User.js'
+import { Event } from './models/Event.js'
+import { generateToken } from './utils/jwt.js'
+
+const testDatabase = `evently_test_${randomUUID().replace(/-/g, '').slice(0, 20)}`
+
+let userToken: string
+let secondUserToken: string
+let userId: string
+
+beforeAll(async () => {
+  const uri = process.env.MONGODB_URI
+
+  if (!uri) {
+    throw new Error('MONGODB_URI is not configured')
+  }
+
+  await mongoose.connect(uri, {
+    dbName: testDatabase,
+  })
+
+  await User.init()
+
+  const user = await User.create({
+    name: 'Booking User',
+    email: 'booking@example.com',
+    password: 'unused-test-password-hash',
+    role: 'user',
+  })
+
+  const secondUser = await User.create({
+    name: 'Second Booking User',
+    email: 'second@example.com',
+    password: 'unused-test-password-hash',
+    role: 'user',
+  })
+
+  userId = user.id
+  userToken = generateToken(user.id)
+  secondUserToken = generateToken(secondUser.id)
+}, 30000)
+
+afterAll(async () => {
+  try {
+    // Never delete the application database during test cleanup.
+    if (mongoose.connection.db?.databaseName === testDatabase) {
+      await mongoose.connection.dropDatabase()
+    }
+  } finally {
+    await mongoose.disconnect()
+  }
+}, 30000)
+
+// Each test receives an independent event to avoid shared inventory.
+async function createTestEvent(overrides = {}) {
+  return Event.create({
+    eventCode: randomUUID(),
+    name: 'Live Music Festival',
+    venue: 'Delhi Arena',
+    category: 'concert',
+    date: new Date(Date.now() + 86400000 * 7),
+    ticketPrice: 500,
+    seatsAvailable: 10,
+    ...overrides,
+  })
+}
+
+describe('Ticket Booking API', () => {
+  it('creates a confirmed booking and deducts available seats', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 })
+
+    expect(response.status).toBe(201)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(7)
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({
+        event: event._id,
+        user: new mongoose.Types.ObjectId(userId),
+      })
+
+    expect(booking).not.toBeNull()
+    expect(booking?.tickets).toBe(3)
+    expect(booking?.totalPrice).toBe(1500)
+    expect(booking?.status).toBe('confirmed')
+    expect(booking?.createdAt).toBeInstanceOf(Date)
+  })
+
+  it('rejects bookings exceeding available seats without modifying inventory', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 11 })
+
+    expect(response.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+
+    const count = await mongoose.connection
+      .collection('bookings')
+      .countDocuments({ event: event._id })
+
+    expect(count).toBe(0)
+  })
+
+  it.each([0, -1, 2.5, '2', null, { $ne: null }])(
+    'rejects invalid ticket quantities: %j',
+    async (tickets) => {
+      const event = await createTestEvent()
+
+      const response = await request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets })
+
+      expect(response.status).toBe(400)
+
+      const updatedEvent = await Event.findById(event.id)
+
+      expect(updatedEvent?.seatsAvailable).toBe(10)
+    },
+  )
+
+  it('rejects bookings for past events', async () => {
+    const event = await createTestEvent({
+      date: new Date(Date.now() - 86400000),
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    expect(response.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+  })
+
+  it('rejects bookings for sold-out events', async () => {
+    const event = await createTestEvent({
+      seatsAvailable: 0,
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 })
+
+    expect(response.status).toBe(409)
+  })
+
+  it('prevents overbooking when two users request the last seat concurrently', async () => {
+    const event = await createTestEvent({
+      seatsAvailable: 1,
+    })
+
+    // Competing requests must never sell the same remaining seat.
+    const responses = await Promise.all(
+      [userToken, secondUserToken].map((token) =>
+        request(app)
+          .post(`/api/events/${event.id}/book`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ tickets: 1 }),
+      ),
+    )
+
+    const statuses = responses
+      .map((response) => response.status)
+      .sort((a, b) => a - b)
+
+    expect(statuses).toEqual([201, 409])
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(0)
+
+    const count = await mongoose.connection
+      .collection('bookings')
+      .countDocuments({
+        event: event._id,
+        status: 'confirmed',
+      })
+
+    expect(count).toBe(1)
+  })
+})
+
+describe('Booking edge cases', () => {
+  it('allows booking all remaining seats', async () => {
+    const event = await createTestEvent({
+      seatsAvailable: 5,
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 5 })
+
+    expect(response.status).toBe(201)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    // Booking exactly the available capacity must be allowed.
+    expect(updatedEvent?.seatsAvailable).toBe(0)
+  })
+
+  it('returns 404 for a nonexistent event', async () => {
+    const eventId = new mongoose.Types.ObjectId().toString()
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 })
+
+    expect(response.status).toBe(404)
+  })
+
+  it('rejects malformed event IDs', async () => {
+    const response = await request(app)
+      .post('/api/events/invalid-id/book')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1 })
+
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects unauthenticated booking requests', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .send({ tickets: 1 })
+
+    expect(response.status).toBe(401)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    // Unauthorized requests must not affect inventory.
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+  })
+
+  it('preserves historical booking prices after event price changes', async () => {
+    const event = await createTestEvent({
+      ticketPrice: 500,
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    expect(response.status).toBe(201)
+
+    await Event.findByIdAndUpdate(event.id, {
+      $set: { ticketPrice: 800 },
+    })
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({ event: event._id })
+
+    // Historical bookings must retain their original purchase price.
+    expect(booking?.totalPrice).toBe(1000)
+  })
+
+  it('calculates decimal ticket prices accurately', async () => {
+    const event = await createTestEvent({
+      ticketPrice: 0.1,
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 })
+
+    expect(response.status).toBe(201)
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({ event: event._id })
+
+    // Prevent floating-point rounding errors in monetary calculations.
+    expect(booking?.totalPrice).toBe(0.3)
+  })
+})
