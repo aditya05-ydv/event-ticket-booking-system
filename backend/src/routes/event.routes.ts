@@ -1,3 +1,5 @@
+import { bookEventSchema } from '../validators/booking.validator.js'
+import { bookEvent, BookingPriceError } from '../services/booking.service.js'
 import { Router } from 'express'
 import {
   authenticate,
@@ -189,6 +191,75 @@ router.post('/:id/add-seats', requireAdmin, async (req, res, next) => {
       event: outcome.event,
     })
   } catch (error) {
+    next(error)
+  }
+})
+
+// Allow authenticated users to book tickets for an upcoming event.
+router.post('/:id/book', async (req, res, next) => {
+  const eventId = eventIdSchema.safeParse(req.params.id)
+  const input = bookEventSchema.safeParse(req.body)
+
+  if (!eventId.success || !input.success) {
+    res.status(400).json({
+      message: 'Invalid booking data',
+    })
+    return
+  }
+
+  // Derive booking ownership from authentication, never from client input.
+  const user = res.locals.user
+
+  if (!user) {
+    res.status(401).json({
+      message: 'Authentication required',
+    })
+    return
+  }
+
+  try {
+    const outcome = await bookEvent(
+      user.id,
+      eventId.data,
+      input.data,
+    )
+
+    // Translate business outcomes into appropriate HTTP responses.
+    switch (outcome.status) {
+      case 'not_found':
+        res.status(404).json({
+          message: 'Event not found',
+        })
+        return
+
+      case 'event_started':
+        res.status(409).json({
+          message: 'Cannot book tickets for an event that has already started',
+        })
+        return
+
+      case 'insufficient_seats':
+        res.status(409).json({
+          message: 'Not enough seats available',
+        })
+        return
+
+      case 'success':
+        res.status(201).json({
+          message: 'Booking confirmed successfully',
+          booking: outcome.booking,
+        })
+        return
+    }
+  } catch (error) {
+    // Unsupported monetary calculations abort the booking transaction.
+    if (error instanceof BookingPriceError) {
+      res.status(409).json({
+        message: error.message,
+      })
+      return
+    }
+
     next(error)
   }
 })
