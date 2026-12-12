@@ -67,7 +67,7 @@ export async function updateEvent(
     eventId,
     { $set: input },
     {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     },
   ).lean().exec()
@@ -91,7 +91,7 @@ export async function addEventSeats(
     {
       $inc: { seatsAvailable: seats },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean().exec()
 
   if (event) {
