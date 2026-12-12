@@ -6,13 +6,14 @@ import MainLayout from './layouts/MainLayout'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import AdminDashboard from './pages/AdminDashboard'
+import EventsDashboard from './pages/EventsDashboard'
 
 function App() {
   return (
     <AuthProvider>
       <Routes>
         <Route element={<MainLayout />}>
-          <Route path="/" element={<h1>Explore Events</h1>} />
+          <Route path="/" element={<EventsDashboard />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
