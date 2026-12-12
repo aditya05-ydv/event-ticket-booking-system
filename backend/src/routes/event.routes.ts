@@ -5,6 +5,7 @@ import {
 } from '../middleware/auth.middleware.js'
 import { createEventSchema } from '../validators/event.validator.js'
 import { createEvent } from '../services/event.service.js'
+import { isDuplicateKeyError } from '../utils/database-errors.js'
 
 const router = Router()
 
@@ -32,12 +33,7 @@ router.post('/', requireAdmin, async (req, res, next) => {
       event,
     })
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 11000
-    ) {
+    if (isDuplicateKeyError(error)) {
       res.status(409).json({
         message: 'Event code already exists',
       })

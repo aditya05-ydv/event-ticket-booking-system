@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { registerUser, loginUser } from '../services/auth.service.js'
 import { registerSchema, loginSchema } from '../validators/auth.validator.js'
+import { isDuplicateKeyError } from '../utils/database-errors.js'
 import { generateToken } from '../utils/jwt.js'
 
 const router = Router()
@@ -27,12 +28,7 @@ router.post('/register', async (req, res, next) => {
       user,
     })
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 11000
-    ) {
+    if (isDuplicateKeyError(error)) {
       res.status(409).json({
         message: 'Email is already registered',
       })
