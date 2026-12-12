@@ -122,3 +122,70 @@ describe('Registration security', () => {
     expect(response.status).toBe(400)
   })
 })
+
+describe('Login API', () => {
+  it('logs in a registered user and returns a JWT token', async () => {
+    const user = {
+      name: 'Login User',
+      email: 'login@example.com',
+      password: 'SecureTest123',
+    }
+
+    await request(app)
+      .post('/api/auth/register')
+      .send(user)
+
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: user.email,
+        password: user.password,
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.token).toEqual(expect.any(String))
+    expect(response.body.user.email).toBe(user.email)
+    expect(response.body.user).not.toHaveProperty('password')
+  })
+
+  it('rejects an incorrect password', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: 'login@example.com',
+        password: 'WrongPassword123',
+      })
+
+    expect(response.status).toBe(401)
+  })
+
+  it('rejects an unregistered email', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: 'unknown@example.com',
+        password: 'SecureTest123',
+      })
+
+    expect(response.status).toBe(401)
+  })
+
+  it('rejects NoSQL injection attempts', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: { $ne: null },
+        password: { $ne: null },
+      })
+
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects missing login credentials', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({})
+
+    expect(response.status).toBe(400)
+  })
+})
