@@ -363,3 +363,163 @@ describe('Navbar filter preservation', () => {
     })
   })
 })
+describe('Event ticket booking', () => {
+  it('displays ticket quantity and booking controls', async () => {
+    createSession()
+    renderDashboard()
+
+    expect(
+      await screen.findByLabelText(/ticket quantity/i),
+    ).toHaveValue(1)
+
+    expect(
+      screen.getByRole('button', { name: /book tickets/i }),
+    ).toBeEnabled()
+  })
+
+  it('books the selected number of tickets using the API', async () => {
+    createSession()
+
+    mockApiRequest
+      .mockResolvedValueOnce({ events: [mockEvent] })
+      .mockResolvedValueOnce({
+        message: 'Booking successful',
+        booking: {
+          _id: 'booking-123',
+          tickets: 2,
+          totalPrice: 3000,
+          status: 'confirmed',
+        },
+      })
+      .mockResolvedValue({
+        events: [
+          {
+            ...mockEvent,
+            seatsAvailable: 98,
+          },
+        ],
+      })
+
+    renderDashboard()
+
+    const quantity = await screen.findByLabelText(/ticket quantity/i)
+
+    await userEvent.clear(quantity)
+    await userEvent.type(quantity, '2')
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /book tickets/i }),
+    )
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/events/event-123/book',
+        expect.objectContaining({
+          method: 'POST',
+          token: 'test-jwt-token',
+          body: { tickets: 2 },
+        }),
+      )
+    })
+
+    expect(
+      await screen.findByText(/booking successful/i),
+    ).toBeInTheDocument()
+
+    expect(
+      await screen.findByText('98 seats left'),
+    ).toBeInTheDocument()
+  })
+
+  it('prevents booking when the event is sold out', async () => {
+    createSession()
+
+    mockApiRequest.mockResolvedValue({
+      events: [{ ...mockEvent, seatsAvailable: 0 }],
+    })
+
+    renderDashboard()
+
+    expect(
+      await screen.findByRole('button', { name: /book tickets/i }),
+    ).toBeDisabled()
+
+    expect(screen.getByText('Sold out')).toBeInTheDocument()
+  })
+
+  it('prevents booking more tickets than available seats', async () => {
+    createSession()
+
+    mockApiRequest.mockResolvedValue({
+      events: [{ ...mockEvent, seatsAvailable: 2 }],
+    })
+
+    renderDashboard()
+
+    const quantity = await screen.findByLabelText(/ticket quantity/i)
+
+    await userEvent.clear(quantity)
+    await userEvent.type(quantity, '3')
+
+    expect(
+      screen.getByRole('button', { name: /book tickets/i }),
+    ).toBeDisabled()
+  })
+
+  it('prevents booking zero tickets', async () => {
+    createSession()
+    renderDashboard()
+
+    const quantity = await screen.findByLabelText(/ticket quantity/i)
+
+    await userEvent.clear(quantity)
+    await userEvent.type(quantity, '0')
+
+    expect(
+      screen.getByRole('button', { name: /book tickets/i }),
+    ).toBeDisabled()
+  })
+
+  it('prevents booking tickets for an event that has started', async () => {
+    createSession()
+
+    mockApiRequest.mockResolvedValue({
+      events: [
+        {
+          ...mockEvent,
+          date: new Date(Date.now() - 86400000).toISOString(),
+        },
+      ],
+    })
+
+    renderDashboard()
+
+    expect(
+      await screen.findByRole('button', { name: /book tickets/i }),
+    ).toBeDisabled()
+  })
+
+  it('displays booking errors without confirming the booking', async () => {
+    createSession()
+
+    mockApiRequest
+      .mockResolvedValueOnce({ events: [mockEvent] })
+      .mockRejectedValueOnce(
+        new Error('Insufficient available seats'),
+      )
+
+    renderDashboard()
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /book tickets/i }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Insufficient available seats')
+
+    expect(
+      screen.queryByText(/booking successful/i),
+    ).not.toBeInTheDocument()
+  })
+})
