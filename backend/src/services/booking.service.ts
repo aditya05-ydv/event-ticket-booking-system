@@ -1,3 +1,8 @@
+import {
+  toPaise,
+  fromPaise,
+  isValidMoneyAmount,
+} from '../utils/money.js'
 import mongoose from 'mongoose'
 import { Booking } from '../models/Booking.js'
 import { Event } from '../models/Event.js'
@@ -11,26 +16,28 @@ export class BookingPriceError extends Error {
 }
 
 // Calculate monetary values in integer paise to avoid floating-point errors.
+// Calculate booking totals using integer paise to avoid floating-point errors.
 function calculateTotalPrice(
   ticketPrice: number,
   tickets: number,
 ): number {
-  const priceInPaise = Math.round(ticketPrice * 100)
-  const totalInPaise = priceInPaise * tickets
-
-  // Reject unsupported precision and unsafe monetary calculations.
-  if (
-    !Number.isSafeInteger(priceInPaise) ||
-    priceInPaise < 0 ||
-    priceInPaise / 100 !== ticketPrice ||
-    !Number.isSafeInteger(totalInPaise)
-  ) {
+  // Validate ticket prices using the shared monetary rules.
+  if (!isValidMoneyAmount(ticketPrice)) {
     throw new BookingPriceError()
   }
 
-  const totalPrice = totalInPaise / 100
+  // Perform calculations in integer paise to avoid floating-point errors.
+  const totalInPaise = toPaise(ticketPrice) * tickets
 
-  if (Math.round(totalPrice * 100) !== totalInPaise) {
+  // Prevent monetary overflow before persisting the booking.
+  if (!Number.isSafeInteger(totalInPaise)) {
+    throw new BookingPriceError()
+  }
+
+  const totalPrice = fromPaise(totalInPaise)
+
+  // Ensure currency conversion preserves the original monetary value.
+  if (toPaise(totalPrice) !== totalInPaise) {
     throw new BookingPriceError()
   }
 

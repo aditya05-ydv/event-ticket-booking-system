@@ -1,3 +1,4 @@
+import { isValidMoneyAmount } from '../utils/money.js'
 import { z } from 'zod'
 
 export const eventCategories = [
@@ -13,7 +14,14 @@ const eventDate = z.string()
   .datetime({ offset: true })
   .transform((value) => new Date(value))
 
-const ticketPrice = z.number().finite().nonnegative()
+// Enforce consistent currency precision and safe monetary limits.
+const ticketPrice = z
+  .number()
+  .finite()
+  .nonnegative()
+  .refine(isValidMoneyAmount, {
+    message: 'Ticket price must have at most two decimal places and be within safe monetary limits',
+  })
 
 const priceFilter = z.string()
   .trim()
