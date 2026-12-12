@@ -303,3 +303,57 @@ describe('Booking edge cases', () => {
     expect(booking?.totalPrice).toBe(0.3)
   })
 })
+
+describe('Booking transaction rollback', () => {
+  it('restores deducted seats when price calculation fails', async () => {
+    const event = await createTestEvent({
+      ticketPrice: 10.999,
+      seatsAvailable: 10,
+    })
+
+    // Unsupported monetary precision triggers an error after seat deduction.
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 })
+
+    expect(response.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    // The aborted transaction must restore the original inventory.
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+
+    const bookingCount = await mongoose.connection
+      .collection('bookings')
+      .countDocuments({ event: event._id })
+
+    // A failed transaction must not leave a partial booking record.
+    expect(bookingCount).toBe(0)
+  })
+
+  it('rolls back inventory changes when the total price exceeds safe limits', async () => {
+    const event = await createTestEvent({
+      ticketPrice: 10000000000000,
+      seatsAvailable: 100,
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 100 })
+
+    expect(response.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    // Monetary overflow must never result in lost inventory.
+    expect(updatedEvent?.seatsAvailable).toBe(100)
+
+    const bookingCount = await mongoose.connection
+      .collection('bookings')
+      .countDocuments({ event: event._id })
+
+    expect(bookingCount).toBe(0)
+  })
+})
