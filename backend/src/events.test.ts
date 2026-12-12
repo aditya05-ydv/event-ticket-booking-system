@@ -113,3 +113,119 @@ describe('Event creation API', () => {
     expect(response.status).toBe(400)
   })
 })
+
+describe('Event listing and search API', () => {
+  const now = Date.now()
+  const day = 24 * 60 * 60 * 1000
+
+  beforeAll(async () => {
+    await mongoose.connection.collection('events').insertMany([
+      {
+        ...createEventData(),
+        name: 'Summer Music Festival',
+        venue: 'Delhi Arena',
+        category: 'concert',
+        date: new Date(now + 2 * day),
+        ticketPrice: 500,
+      },
+      {
+        ...createEventData(),
+        name: 'Technology Conference',
+        venue: 'Bangalore Convention Centre',
+        category: 'conference',
+        date: new Date(now + 5 * day),
+        ticketPrice: 1500,
+      },
+      {
+        ...createEventData(),
+        name: 'Past Music Festival',
+        venue: 'Delhi Arena',
+        category: 'concert',
+        date: new Date(now - day),
+        ticketPrice: 300,
+      },
+    ])
+  })
+
+  it('returns only upcoming events in chronological order', async () => {
+    const response = await request(app)
+      .get('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+
+    expect(response.status).toBe(200)
+    expect(response.body.events.length).toBeGreaterThanOrEqual(2)
+
+    const dates = response.body.events.map(
+      (event: { date: string }) => new Date(event.date).getTime(),
+    )
+
+    expect(dates.every((date: number) => date > now)).toBe(true)
+    expect(dates).toEqual([...dates].sort((a, b) => a - b))
+  })
+
+  it.each([
+    { name: 'summer music' },
+    { venue: 'delhi arena' },
+    { category: 'concert', maxPrice: 600 },
+    { minPrice: 400, maxPrice: 600 },
+    {
+      startDate: new Date(now + day).toISOString(),
+      endDate: new Date(now + 3 * day).toISOString(),
+    },
+    {
+      name: 'music',
+      venue: 'delhi',
+      category: 'concert',
+      minPrice: 400,
+      maxPrice: 600,
+    },
+  ])('filters upcoming events correctly: %j', async (filters) => {
+    const response = await request(app)
+      .get('/api/events/search')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .query(filters)
+
+    expect(response.status).toBe(200)
+    expect(response.body.events).toHaveLength(1)
+    expect(response.body.events[0].name).toBe('Summer Music Festival')
+  })
+
+  it('returns an empty array when no events match', async () => {
+    const response = await request(app)
+      .get('/api/events/search')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .query({ name: 'Nonexistent Event' })
+
+    expect(response.status).toBe(200)
+    expect(response.body.events).toEqual([])
+  })
+
+  it('treats regex characters as literal search text', async () => {
+    const response = await request(app)
+      .get('/api/events/search')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .query({ name: '.*' })
+
+    expect(response.status).toBe(200)
+    expect(response.body.events).toEqual([])
+  })
+
+  it.each([
+    { category: 'invalid' },
+    { minPrice: -100 },
+    { minPrice: 1000, maxPrice: 500 },
+    { startDate: 'invalid-date' },
+    { 'name[$ne]': 'test' },
+    {
+      startDate: new Date(now + 5 * day).toISOString(),
+      endDate: new Date(now + day).toISOString(),
+    },
+  ])('rejects invalid search filters: %j', async (filters) => {
+    const response = await request(app)
+      .get('/api/events/search')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .query(filters)
+
+    expect(response.status).toBe(400)
+  })
+})
