@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
 
 import App from '../App'
 import { apiRequest } from '../services/api'
@@ -139,5 +140,183 @@ describe('Events Dashboard', () => {
     expect(
       await screen.findByRole('alert'),
     ).toHaveTextContent('Unable to load events')
+  })
+})
+describe('Advanced event filters', () => {
+  it('displays all required advanced filter controls', () => {
+    createSession()
+    renderDashboard()
+
+    expect(screen.getByLabelText(/^venue$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^minimum price$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^maximum price$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^start date$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^end date$/i)).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', { name: /apply filters/i }),
+    ).toBeInTheDocument()
+  })
+
+  it('searches events by venue and ticket price range', async () => {
+    createSession()
+    renderDashboard()
+
+    await userEvent.type(
+      screen.getByLabelText(/^venue$/i),
+      'Delhi',
+    )
+
+    await userEvent.type(
+      screen.getByLabelText(/^minimum price$/i),
+      '500',
+    )
+
+    await userEvent.type(
+      screen.getByLabelText(/^maximum price$/i),
+      '2000',
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /apply filters/i }),
+    )
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/events/search?venue=Delhi&minPrice=500&maxPrice=2000',
+        expect.objectContaining({
+          token: 'test-jwt-token',
+        }),
+      )
+    })
+  })
+
+  it('preserves existing name and category filters', async () => {
+    createSession()
+    renderDashboard('/?name=Music&category=concert')
+
+    await userEvent.type(
+      screen.getByLabelText(/^venue$/i),
+      'Delhi',
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /apply filters/i }),
+    )
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/events/search?name=Music&venue=Delhi&category=concert',
+        expect.objectContaining({
+          token: 'test-jwt-token',
+        }),
+      )
+    })
+  })
+
+  it('rejects an invalid ticket price range', async () => {
+    createSession()
+    renderDashboard()
+
+    await userEvent.type(
+      screen.getByLabelText(/^minimum price$/i),
+      '2000',
+    )
+
+    await userEvent.type(
+      screen.getByLabelText(/^maximum price$/i),
+      '500',
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /apply filters/i }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent(
+      /minimum price cannot exceed maximum price/i,
+    )
+  })
+
+  it('clears applied filters and retrieves upcoming events', async () => {
+    createSession()
+    renderDashboard('/?venue=Delhi&minPrice=500')
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /clear filters/i }),
+    )
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        '/events',
+        expect.objectContaining({
+          token: 'test-jwt-token',
+        }),
+      )
+    })
+  })
+})
+
+describe('Event date range filters', () => {
+  it('searches events within the selected date range', async () => {
+    createSession()
+    renderDashboard()
+
+    const startDate = '2027-01-01'
+    const endDate = '2027-01-31'
+
+    await userEvent.type(
+      screen.getByLabelText(/^start date$/i),
+      startDate,
+    )
+
+    await userEvent.type(
+      screen.getByLabelText(/^end date$/i),
+      endDate,
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /apply filters/i }),
+    )
+
+    const expectedParams = new URLSearchParams({
+      startDate: new Date(`${startDate}T00:00:00`).toISOString(),
+      endDate: new Date(`${endDate}T23:59:59.999`).toISOString(),
+    })
+
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        `/events/search?${expectedParams.toString()}`,
+        expect.objectContaining({
+          token: 'test-jwt-token',
+        }),
+      )
+    })
+  })
+
+  it('rejects a date range where the start date exceeds the end date', async () => {
+    createSession()
+    renderDashboard()
+
+    await userEvent.type(
+      screen.getByLabelText(/^start date$/i),
+      '2027-02-01',
+    )
+
+    await userEvent.type(
+      screen.getByLabelText(/^end date$/i),
+      '2027-01-01',
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /apply filters/i }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent(
+      /start date cannot be after end date/i,
+    )
   })
 })
