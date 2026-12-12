@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
+import { rateLimit } from 'express-rate-limit'
 
 import authRoutes from './routes/auth.routes.js'
 import eventRoutes from './routes/event.routes.js'
@@ -31,7 +32,19 @@ app.get('/api/health', (_req, res) => {
 })
 
 // Register application routes.
-app.use('/api/auth', authRoutes)
+// Restrict excessive authentication requests to reduce brute-force attacks.
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    message: 'Too many authentication requests. Please try again later.',
+  },
+})
+
+// Apply a shared rate limit to registration and login endpoints.
+app.use('/api/auth', authRateLimiter, authRoutes)
 app.use('/api/events', eventRoutes)
 app.use('/api/bookings', bookingRoutes)
 
