@@ -58,3 +58,29 @@ describe('API security and error handling', () => {
     expect(response.body.message).toBeDefined()
   })
 })
+describe('Authentication rate limiting', () => {
+  it('limits excessive authentication requests without blocking public health checks', async () => {
+    // Use invalid payloads to test rate limiting without database writes.
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const response = await request(app)
+        .post('/api/auth/login')
+        .send({})
+
+      expect(response.status).toBe(400)
+    }
+
+    // Login and registration share the same authentication request limit.
+    const blockedResponse = await request(app)
+      .post('/api/auth/register')
+      .send({})
+
+    expect(blockedResponse.status).toBe(429)
+    expect(blockedResponse.body.message).toBeDefined()
+    expect(blockedResponse.headers['retry-after']).toBeDefined()
+
+    // Authentication rate limiting must not affect unrelated endpoints.
+    const healthResponse = await request(app).get('/api/health')
+
+    expect(healthResponse.status).toBe(200)
+  })
+})
