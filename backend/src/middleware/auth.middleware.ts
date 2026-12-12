@@ -1,16 +1,33 @@
-import type { RequestHandler } from 'express'
+import type { RequestHandler, Response } from 'express'
 import { User } from '../models/User.js'
 import { verifyToken } from '../utils/jwt.js'
 
+interface AuthenticatedUser {
+  id: string
+  role: string
+}
+
+declare global {
+  namespace Express {
+    interface Locals {
+      user?: AuthenticatedUser
+    }
+  }
+}
+
+function rejectAuthentication(
+  res: Response,
+  message: string,
+): void {
+  res.status(401).json({ message })
+}
+
 export const authenticate: RequestHandler = async (req, res, next) => {
   const authorization = req.headers.authorization
-
   const match = authorization?.match(/^Bearer\s+(\S+)$/i)
 
   if (!match) {
-    res.status(401).json({
-      message: 'Authentication required',
-    })
+    rejectAuthentication(res, 'Authentication required')
     return
   }
 
@@ -19,9 +36,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   try {
     userId = verifyToken(match[1])
   } catch {
-    res.status(401).json({
-      message: 'Invalid or expired token',
-    })
+    rejectAuthentication(res, 'Invalid or expired token')
     return
   }
 
@@ -31,9 +46,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       .lean()
 
     if (!user) {
-      res.status(401).json({
-        message: 'User no longer exists',
-      })
+      rejectAuthentication(res, 'User no longer exists')
       return
     }
 
@@ -49,14 +62,14 @@ export const authenticate: RequestHandler = async (req, res, next) => {
 }
 
 export const requireAdmin: RequestHandler = (_req, res, next) => {
-  if (!res.locals.user) {
-    res.status(401).json({
-      message: 'Authentication required',
-    })
+  const user = res.locals.user
+
+  if (!user) {
+    rejectAuthentication(res, 'Authentication required')
     return
   }
 
-  if (res.locals.user.role !== 'admin') {
+  if (user.role !== 'admin') {
     res.status(403).json({
       message: 'Admin access required',
     })
