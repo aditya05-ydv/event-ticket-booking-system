@@ -880,3 +880,85 @@ describe('Event deletion safety', () => {
     }
   }, 10000)
 })
+
+describe('Event monetary validation', () => {
+  let adminToken: string
+
+  beforeAll(async () => {
+    const admin = await User.create({
+      name: 'Pricing Admin',
+      email: `${randomUUID()}@example.com`,
+      password: 'unused-test-password-hash',
+      role: 'admin',
+    })
+
+    adminToken = generateToken(admin.id)
+  })
+
+  it.each([10.999, 0.001, Number.MAX_SAFE_INTEGER])(
+    'rejects unsupported ticket prices during creation: %j',
+    async (ticketPrice) => {
+      const eventCode = randomUUID()
+
+      const response = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          eventCode,
+          name: 'Pricing Test Event',
+          venue: 'Delhi Arena',
+          category: 'concert',
+          date: new Date(
+            Date.now() + 86400000 * 7,
+          ).toISOString(),
+          ticketPrice,
+          seatsAvailable: 10,
+        })
+
+      expect(response.status).toBe(400)
+
+      // Invalid prices must never reach persistent storage.
+      expect(await Event.exists({ eventCode })).toBeNull()
+    },
+  )
+
+  it.each([10.999, 0.001, Number.MAX_SAFE_INTEGER])(
+    'rejects unsupported ticket prices during updates: %j',
+    async (ticketPrice) => {
+      const event = await createTestEvent({
+        ticketPrice: 500,
+      })
+
+      const response = await request(app)
+        .put(`/api/events/${event.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ticketPrice })
+
+      expect(response.status).toBe(400)
+
+      const updatedEvent = await Event.findById(event.id)
+
+      // A rejected update must preserve the original ticket price.
+      expect(updatedEvent?.ticketPrice).toBe(500)
+    },
+  )
+
+  it.each([0, 0.1, 99.99, 499.5])(
+    'accepts supported ticket prices: %j',
+    async (ticketPrice) => {
+      const event = await createTestEvent()
+
+      const response = await request(app)
+        .put(`/api/events/${event.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ticketPrice })
+
+      expect(response.status).toBe(200)
+
+      const updatedEvent = await Event.findById(event.id)
+
+      // Free events and valid two-decimal currency values are supported.
+      expect(updatedEvent?.ticketPrice).toBe(ticketPrice)
+    },
+  )
+})
