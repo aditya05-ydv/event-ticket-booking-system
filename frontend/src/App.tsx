@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
+import AdminDashboard from './pages/AdminDashboard'
 
 function App() {
   return (
@@ -13,7 +14,7 @@ function App() {
         <Route path="/my-bookings" element={<h1>My Bookings</h1>} />
       </Route>
 
-      <Route path="/admin" element={<h1>Admin Dashboard</h1>} />
+      <Route path="/admin" element={<AdminDashboard />} />
       <Route path="*" element={<h1>404 - Page Not Found</h1>} />
     </Routes>
   )
