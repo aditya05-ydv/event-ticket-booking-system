@@ -1,10 +1,19 @@
+import { Routes, Route } from 'react-router-dom'
+import MainLayout from './layouts/MainLayout'
+
 function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950">
-      <h1 className="text-5xl font-bold text-white">
-        Evently
-      </h1>
-    </main>
+    <Routes>
+      <Route element={<MainLayout />}>
+        <Route path="/" element={<h1>Explore Events</h1>} />
+        <Route path="/login" element={<h1>Login</h1>} />
+        <Route path="/register" element={<h1>Register</h1>} />
+        <Route path="/my-bookings" element={<h1>My Bookings</h1>} />
+      </Route>
+
+      <Route path="/admin" element={<h1>Admin Dashboard</h1>} />
+      <Route path="*" element={<h1>404 - Page Not Found</h1>} />
+    </Routes>
   )
 }
 
