@@ -7,50 +7,39 @@ export const eventCategories = [
   'theatre',
 ] as const
 
-export const createEventSchema = z.object({
-  eventCode: z.string().trim().min(1).max(100),
+const eventText = z.string().trim().min(1).max(200)
 
-  name: z.string().trim().min(1).max(200),
+const eventDate = z.string()
+  .datetime({ offset: true })
+  .transform((value) => new Date(value))
 
-  venue: z.string().trim().min(1).max(200),
-
-  category: z.enum(eventCategories),
-
-  date: z.string().datetime({ offset: true })
-    .transform((value) => new Date(value)),
-
-  ticketPrice: z.number().finite().nonnegative(),
-
-  seatsAvailable: z.number().int().nonnegative()
-    .max(Number.MAX_SAFE_INTEGER),
-}).strict()
-
-export type CreateEventInput = z.infer<typeof createEventSchema>
+const ticketPrice = z.number().finite().nonnegative()
 
 const priceFilter = z.string()
   .trim()
   .regex(/^\d+(\.\d+)?$/)
   .transform(Number)
-  .pipe(z.number().finite().nonnegative())
+  .pipe(ticketPrice)
 
-const dateFilter = z.string()
-  .datetime({ offset: true })
-  .transform((value) => new Date(value))
+export const createEventSchema = z.object({
+  eventCode: z.string().trim().min(1).max(100),
+  name: eventText,
+  venue: eventText,
+  category: z.enum(eventCategories),
+  date: eventDate,
+  ticketPrice,
+  seatsAvailable: z.number().int().nonnegative()
+    .max(Number.MAX_SAFE_INTEGER),
+}).strict()
 
 export const searchEventSchema = z.object({
-  name: z.string().trim().min(1).max(200).optional(),
-
-  venue: z.string().trim().min(1).max(200).optional(),
-
+  name: eventText.optional(),
+  venue: eventText.optional(),
   category: z.enum(eventCategories).optional(),
-
   minPrice: priceFilter.optional(),
-
   maxPrice: priceFilter.optional(),
-
-  startDate: dateFilter.optional(),
-
-  endDate: dateFilter.optional(),
+  startDate: eventDate.optional(),
+  endDate: eventDate.optional(),
 }).strict().superRefine((data, ctx) => {
   if (
     data.minPrice !== undefined &&
@@ -77,4 +66,5 @@ export const searchEventSchema = z.object({
   }
 })
 
+export type CreateEventInput = z.infer<typeof createEventSchema>
 export type SearchEventInput = z.infer<typeof searchEventSchema>
