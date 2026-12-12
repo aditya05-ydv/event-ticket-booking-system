@@ -7,6 +7,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import AdminDashboard from './pages/AdminDashboard'
 import EventsDashboard from './pages/EventsDashboard'
+import MyBookings from './pages/MyBookings'
 
 function App() {
   return (
@@ -19,10 +20,10 @@ function App() {
 
           {/* Require authentication to access personal bookings. */}
           <Route element={<ProtectedRoute />}>
-            <Route
-              path="/my-bookings"
-              element={<h1>My Bookings</h1>}
-            />
+           <Route
+  path="/my-bookings"
+  element={<MyBookings />}
+/>
           </Route>
         </Route>
 
