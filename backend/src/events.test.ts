@@ -229,3 +229,161 @@ describe('Event listing and search API', () => {
     expect(response.status).toBe(400)
   })
 })
+
+describe('Event administration API', () => {
+  async function createTestEvent() {
+    const response = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(createEventData())
+
+    expect(response.status).toBe(201)
+
+    return response.body.event
+  }
+
+  it('allows an admin to update event details', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .put(`/api/events/${event._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Updated Music Festival',
+        ticketPrice: 1200,
+      })
+
+    expect(response.status).toBe(200)
+
+    const savedEvent = await mongoose.connection
+      .collection('events')
+      .findOne({ eventCode: event.eventCode })
+
+    expect(savedEvent?.name).toBe('Updated Music Festival')
+    expect(savedEvent?.ticketPrice).toBe(1200)
+    expect(savedEvent?.seatsAvailable).toBe(100)
+  })
+
+  it('rejects duplicate event codes during updates', async () => {
+    const first = await createTestEvent()
+    const second = await createTestEvent()
+
+    const response = await request(app)
+      .put(`/api/events/${second._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ eventCode: first.eventCode })
+
+    expect(response.status).toBe(409)
+
+    const savedEvent = await mongoose.connection
+      .collection('events')
+      .findOne({ eventCode: second.eventCode })
+
+    expect(savedEvent).not.toBeNull()
+  })
+
+  it('rejects invalid event updates', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .put(`/api/events/${event._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketPrice: -500 })
+
+    expect(response.status).toBe(400)
+  })
+
+  it('allows an admin to delete an event', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .delete(`/api/events/${event._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+
+    expect(response.status).toBe(200)
+
+    const savedEvent = await mongoose.connection
+      .collection('events')
+      .findOne({ eventCode: event.eventCode })
+
+    expect(savedEvent).toBeNull()
+  })
+
+  it('allows an admin to add available seats', async () => {
+    const event = await createTestEvent()
+
+    const response = await request(app)
+      .post(`/api/events/${event._id}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: 50 })
+
+    expect(response.status).toBe(200)
+
+    const savedEvent = await mongoose.connection
+      .collection('events')
+      .findOne({ eventCode: event.eventCode })
+
+    expect(savedEvent?.seatsAvailable).toBe(150)
+  })
+
+  it.each([0, -10, 2.5, '50'])(
+    'rejects invalid seat quantities: %j',
+    async (seats) => {
+      const event = await createTestEvent()
+
+      const response = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats })
+
+      expect(response.status).toBe(400)
+
+      const savedEvent = await mongoose.connection
+        .collection('events')
+        .findOne({ eventCode: event.eventCode })
+
+      expect(savedEvent?.seatsAvailable).toBe(100)
+    },
+  )
+
+  it('rejects malformed event IDs', async () => {
+    const response = await request(app)
+      .delete('/api/events/invalid-id')
+      .set('Authorization', `Bearer ${adminToken}`)
+
+    expect(response.status).toBe(400)
+  })
+
+  it('returns 404 when updating a nonexistent event', async () => {
+    const id = new mongoose.Types.ObjectId().toString()
+
+    const response = await request(app)
+      .put(`/api/events/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Updated Event' })
+
+    expect(response.status).toBe(404)
+  })
+
+  it('prevents lost updates during concurrent seat additions', async () => {
+    const event = await createTestEvent()
+
+    const responses = await Promise.all(
+      [20, 30].map((seats) =>
+        request(app)
+          .post(`/api/events/${event._id}/add-seats`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ seats }),
+      ),
+    )
+
+    expect(responses.every((response) => response.status === 200))
+      .toBe(true)
+
+    const savedEvent = await mongoose.connection
+      .collection('events')
+      .findOne({ eventCode: event.eventCode })
+
+    expect(savedEvent?.seatsAvailable).toBe(150)
+  })
+})
