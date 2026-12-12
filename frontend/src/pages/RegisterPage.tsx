@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom'
+const inputClassName =
+  'mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#7024F8]'
 
 function RegisterPage() {
   return (
@@ -28,7 +30,7 @@ function RegisterPage() {
               autoComplete="name"
               placeholder="Enter your full name"
               required
-              className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#7024F8]"
+              className={inputClassName}
             />
           </div>
 
@@ -44,7 +46,7 @@ function RegisterPage() {
               autoComplete="email"
               placeholder="Enter your email"
               required
-              className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#7024F8]"
+              className={inputClassName}
             />
           </div>
 
@@ -61,7 +63,7 @@ function RegisterPage() {
               placeholder="Create a password"
               minLength={8}
               required
-              className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#7024F8]"
+              className={inputClassName}
             />
 
             <p className="mt-1 text-xs text-gray-500">
