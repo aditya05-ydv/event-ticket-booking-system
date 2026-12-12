@@ -27,7 +27,13 @@ export function verifyToken(token: string): string {
     audience: 'evently-client',
   })
 
-  if (typeof payload === 'string' || !payload.sub) {
+  if (
+    typeof payload === 'string' ||
+    typeof payload.sub !== 'string' ||
+    !/^[a-fA-F0-9]{24}$/.test(payload.sub) ||
+    typeof payload.exp !== 'number' ||
+    !Number.isFinite(payload.exp)
+  ) {
     throw new Error('Invalid token payload')
   }
 
