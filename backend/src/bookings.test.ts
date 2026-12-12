@@ -414,3 +414,139 @@ describe('Booking persistence failure', () => {
     }
   })
 })
+describe('My Bookings API', () => {
+  it('returns only bookings owned by the authenticated user', async () => {
+    const event = await createTestEvent({
+      seatsAvailable: 10,
+    })
+
+    // Create bookings for two different users of the same event.
+    const firstBooking = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    const secondBooking = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${secondUserToken}`)
+      .send({ tickets: 3 })
+
+    expect(firstBooking.status).toBe(201)
+    expect(secondBooking.status).toBe(201)
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(200)
+    expect(Array.isArray(response.body.bookings)).toBe(true)
+
+    const bookings = response.body.bookings
+
+    // Booking history must never expose another user's records.
+    expect(bookings.length).toBeGreaterThan(0)
+
+    expect(
+      bookings.every(
+        (booking: { user: string }) => booking.user === userId,
+      ),
+    ).toBe(true)
+
+    expect(bookings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: firstBooking.body.booking._id,
+          tickets: 2,
+          totalPrice: 1000,
+          status: 'confirmed',
+        }),
+      ]),
+    )
+
+    expect(bookings).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: secondBooking.body.booking._id,
+        }),
+      ]),
+    )
+  })
+
+  it('returns event details with booking history', async () => {
+    const event = await createTestEvent()
+
+    const bookingResponse = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+
+    expect(bookingResponse.status).toBe(201)
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(200)
+
+    // Return event information required by the booking history interface.
+    expect(response.body.bookings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: bookingResponse.body.booking._id,
+          event: expect.objectContaining({
+            _id: event.id,
+            name: event.name,
+            venue: event.venue,
+            category: event.category,
+            date: event.date.toISOString(),
+          }),
+        }),
+      ]),
+    )
+  })
+
+  it('returns an empty booking history for a new user', async () => {
+    const user = await User.create({
+      name: 'New Booking User',
+      email: `${randomUUID()}@example.com`,
+      password: 'unused-test-password-hash',
+      role: 'user',
+    })
+
+    const token = generateToken(user.id)
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${token}`)
+
+    expect(response.status).toBe(200)
+    expect(response.body.bookings).toEqual([])
+  })
+
+  it('returns bookings in reverse chronological order', async () => {
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(200)
+
+    const dates = response.body.bookings.map(
+      (booking: { createdAt: string }) =>
+        new Date(booking.createdAt).getTime(),
+    )
+
+    expect(dates.length).toBeGreaterThan(1)
+
+    // Display the most recent bookings first.
+    expect(dates).toEqual(
+      [...dates].sort((a, b) => b - a),
+    )
+  })
+
+  it('rejects unauthenticated booking history requests', async () => {
+    const response = await request(app)
+      .get('/api/bookings/me')
+
+    expect(response.status).toBe(401)
+  })
+})
