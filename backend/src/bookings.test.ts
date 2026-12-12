@@ -550,3 +550,230 @@ describe('My Bookings API', () => {
     expect(response.status).toBe(401)
   })
 })
+
+describe('Ticket Cancellation API', () => {
+  // Create independent booking fixtures to avoid dependencies between tests.
+  async function createConfirmedBooking() {
+    const event = await createTestEvent({
+      seatsAvailable: 10,
+    })
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 })
+
+    expect(response.status).toBe(201)
+
+    return {
+      event,
+      bookingId: response.body.booking._id as string,
+    }
+  }
+
+  it('cancels an owned booking and restores available seats', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    const response = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(200)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({
+        _id: new mongoose.Types.ObjectId(bookingId),
+      })
+
+    // Preserve cancelled bookings for historical and audit purposes.
+    expect(booking?.status).toBe('cancelled')
+    expect(booking?.cancelledAt).toBeInstanceOf(Date)
+    expect(booking?.totalPrice).toBe(1500)
+
+    const history = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(history.status).toBe(200)
+
+    expect(history.body.bookings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: bookingId,
+          status: 'cancelled',
+        }),
+      ]),
+    )
+  })
+
+  it('prevents users from cancelling another user’s booking', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    const response = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${secondUserToken}`)
+
+    // Return 404 to avoid revealing another user's booking existence.
+    expect(response.status).toBe(404)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(7)
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({
+        _id: new mongoose.Types.ObjectId(bookingId),
+      })
+
+    expect(booking?.status).toBe('confirmed')
+  })
+
+  it('rejects cancellation after the event has started', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    // Simulate an event that started after the original booking.
+    await Event.findByIdAndUpdate(event.id, {
+      $set: {
+        date: new Date(Date.now() - 60000),
+      },
+    })
+
+    const response = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(7)
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({
+        _id: new mongoose.Types.ObjectId(bookingId),
+      })
+
+    expect(booking?.status).toBe('confirmed')
+  })
+
+  it('prevents duplicate cancellation and repeated seat restoration', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    const firstResponse = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(firstResponse.status).toBe(200)
+
+    const secondResponse = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(secondResponse.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    // A booking must restore its seats only once.
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+  })
+
+  it('prevents double restoration during concurrent cancellations', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    // Simulate two simultaneous cancellation requests for the same booking.
+    const responses = await Promise.all(
+      [1, 2].map(() =>
+        request(app)
+          .post(`/api/bookings/${bookingId}/cancel`)
+          .set('Authorization', `Bearer ${userToken}`),
+      ),
+    )
+
+    const statuses = responses
+      .map((response) => response.status)
+      .sort((a, b) => a - b)
+
+    expect(statuses).toEqual([200, 409])
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(10)
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({
+        _id: new mongoose.Types.ObjectId(bookingId),
+      })
+
+    expect(booking?.status).toBe('cancelled')
+  }, 10000)
+
+  it('rejects cancellation when restoring seats would overflow inventory', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    await Event.findByIdAndUpdate(event.id, {
+      $set: {
+        seatsAvailable: Number.MAX_SAFE_INTEGER,
+      },
+    })
+
+    const response = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(409)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(
+      Number.MAX_SAFE_INTEGER,
+    )
+
+    const booking = await mongoose.connection
+      .collection('bookings')
+      .findOne({
+        _id: new mongoose.Types.ObjectId(bookingId),
+      })
+
+    // Failed inventory restoration must not cancel the booking.
+    expect(booking?.status).toBe('confirmed')
+  })
+
+  it('returns 404 for a nonexistent booking', async () => {
+    const bookingId = new mongoose.Types.ObjectId().toString()
+
+    const response = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(404)
+  })
+
+  it('rejects malformed booking IDs', async () => {
+    const response = await request(app)
+      .post('/api/bookings/invalid-id/cancel')
+      .set('Authorization', `Bearer ${userToken}`)
+
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects unauthenticated cancellation requests', async () => {
+    const { event, bookingId } = await createConfirmedBooking()
+
+    const response = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+
+    expect(response.status).toBe(401)
+
+    const updatedEvent = await Event.findById(event.id)
+
+    expect(updatedEvent?.seatsAvailable).toBe(7)
+  })
+})
