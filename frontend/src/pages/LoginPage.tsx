@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-
-type LoginMethod = 'SMS' | 'WhatsApp' | 'Gmail' | 'Password'
+import { useAuth } from '../auth/useAuth'
 
 function LoginPage() {
-  const [method, setMethod] = useState<LoginMethod>('SMS')
-  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const dialogRef = useRef<HTMLDialogElement>(null)
   const navigate = useNavigate()
+  const { login } = useAuth()
 
+  // Open the accessible login modal when the page mounts.
   useEffect(() => {
     const dialog = dialogRef.current
 
@@ -20,8 +22,37 @@ function LoginPage() {
   }, [])
 
   function closeModal() {
+    if (isSubmitting) return
+
     dialogRef.current?.close()
     navigate('/', { replace: true })
+  }
+
+  // Authenticate the user and prevent duplicate form submissions.
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (isSubmitting) return
+
+    setError('')
+    setIsSubmitting(true)
+
+    try {
+      await login({
+        email: email.trim(),
+        password,
+      })
+
+      navigate('/', { replace: true })
+    } catch (error: unknown) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to sign in. Please try again.',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -40,14 +71,15 @@ function LoginPage() {
           id="login-title"
           className="text-xl font-bold text-[#141414]"
         >
-          Log in or sign up
+          Welcome to Evently
         </h1>
 
         <button
           type="button"
           onClick={closeModal}
+          disabled={isSubmitting}
           aria-label="Close login"
-          className="flex h-8 w-8 cursor-pointer select-none items-center justify-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200"
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-50"
         >
           <svg
             width="16"
@@ -64,158 +96,76 @@ function LoginPage() {
         </button>
       </div>
 
-      <form
-        className="mt-5"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        {/* Mobile number input */}
-        {(method === 'SMS' || method === 'WhatsApp') && (
-          <div className="flex gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-gray-300 px-3 text-sm font-semibold">
-              <svg
-                width="22"
-                height="15"
-                viewBox="0 0 24 16"
-                aria-hidden="true"
-              >
-                <rect width="24" height="16" fill="white" />
-                <rect width="24" height="5.33" fill="#FF9933" />
-                <rect y="10.67" width="24" height="5.33" fill="#138808" />
-                <circle
-                  cx="12"
-                  cy="8"
-                  r="2"
-                  fill="none"
-                  stroke="#000080"
-                  strokeWidth="0.8"
-                />
-              </svg>
+      <p className="mt-2 text-sm text-gray-500">
+        Sign in to discover events and manage your bookings.
+      </p>
 
-              +91
-            </div>
+      <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+        <div>
+          <label
+            htmlFor="login-email"
+            className="mb-2 block text-sm font-medium text-gray-700"
+          >
+            Email address
+          </label>
 
-            <input
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel-national"
-              aria-label="Mobile number"
-              placeholder="Enter mobile number"
-              maxLength={10}
-              pattern="[6-9][0-9]{9}"
-              value={phone}
-              onChange={(event) =>
-                setPhone(event.target.value.replace(/\D/g, ''))
-              }
-              required
-              className="min-w-0 flex-1 rounded-xl border border-gray-400 px-3 py-3 text-base outline-none focus:border-[#7024F8]"
-            />
-          </div>
-        )}
-
-        {/* Email input */}
-        {(method === 'Gmail' || method === 'Password') && (
           <input
+            id="login-email"
             type="email"
             autoComplete="email"
-            aria-label="Email address"
-            placeholder="Enter email address"
+            placeholder="Enter your email address"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
+            disabled={isSubmitting}
             required
-            className="w-full rounded-xl border border-gray-400 px-3 py-3 outline-none focus:border-[#7024F8]"
+            className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#7024F8] focus:ring-2 focus:ring-purple-100"
           />
-        )}
-
-        {method === 'Password' && (
-          <input
-            type="password"
-            autoComplete="current-password"
-            aria-label="Password"
-            placeholder="Enter password"
-            required
-            className="mt-3 w-full rounded-xl border border-gray-400 px-3 py-3 outline-none focus:border-[#7024F8]"
-          />
-        )}
-
-        {/* OTP delivery methods */}
-        {method !== 'Password' && (
-          <>
-            <p className="mb-2 mt-4 text-xs text-gray-600">
-              Send OTP via
-            </p>
-
-            <div className="flex flex-wrap gap-2">
-              {(['SMS', 'WhatsApp', 'Gmail'] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={method === item}
-                  onClick={() => setMethod(item)}
-                  className={`cursor-pointer rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors ${
-                    method === item
-                      ? 'border-[#141414] bg-[#141414] text-white'
-                      : 'border-gray-300 bg-white text-[#141414] hover:bg-gray-100'
-                  }`}
-                >
-                  {item === 'SMS' && '▤ '}
-                  {item === 'WhatsApp' && '◉ '}
-                  {item === 'Gmail' && '✉ '}
-                  {item}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Enable submission after backend integration. */}
-        <button
-          type="submit"
-          disabled
-          className="mt-7 w-full cursor-not-allowed rounded-xl bg-[#BEBEC2] py-3 font-semibold text-gray-500"
-        >
-          {method === 'Password' ? 'Sign In' : 'Continue'}
-        </button>
-
-        {/* Google authentication */}
-        {method === 'Gmail' && (
-          <>
-            <div className="my-4 flex items-center gap-3">
-              <hr className="flex-1 border-gray-200" />
-              <span className="text-xs text-gray-500">OR</span>
-              <hr className="flex-1 border-gray-200" />
-            </div>
-
-            <button
-              type="button"
-              disabled
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-300 py-3 text-sm font-semibold disabled:opacity-60"
-            >
-              <span className="text-lg font-bold text-blue-600">G</span>
-              Continue with Google
-            </button>
-          </>
-        )}
-
-        {/* Alternative login method */}
-        <div className="mt-4 text-center">
-          <button
-            type="button"
-            onClick={() =>
-              setMethod(method === 'Password' ? 'SMS' : 'Password')
-            }
-            className="cursor-pointer text-xs font-medium text-[#7024F8] hover:underline"
-          >
-            {method === 'Password'
-              ? 'Continue with OTP'
-              : 'Login with email and password'}
-          </button>
         </div>
 
-        <p className="mt-3 text-center text-xs text-gray-500">
+        <div>
+          <label
+            htmlFor="login-password"
+            className="mb-2 block text-sm font-medium text-gray-700"
+          >
+            Password
+          </label>
+
+          <input
+            id="login-password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={isSubmitting}
+            required
+            className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#7024F8] focus:ring-2 focus:ring-purple-100"
+          />
+        </div>
+
+        {/* Display authentication errors returned by the backend. */}
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+          >
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="w-full cursor-pointer rounded-xl bg-[#7024F8] py-3 font-semibold text-white transition-colors hover:bg-[#5d1ed1] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isSubmitting ? 'Signing in...' : 'Sign In'}
+        </button>
+
+        <p className="text-center text-sm text-gray-500">
           New to Evently?{' '}
           <Link
             to="/register"
-            className="font-semibold text-[#7024F8]"
+            className="font-semibold text-[#7024F8] hover:underline"
           >
             Create an account
           </Link>
