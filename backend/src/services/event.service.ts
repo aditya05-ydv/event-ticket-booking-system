@@ -1,3 +1,5 @@
+import mongoose from 'mongoose'
+import { Booking } from '../models/Booking.js'
 import { Event } from '../models/Event.js'
 import type {
   CreateEventInput,
@@ -73,8 +75,46 @@ export async function updateEvent(
   ).lean().exec()
 }
 
+// Represent a business conflict separately from unexpected database errors.
+export class EventHasBookingsError extends Error {
+  constructor() {
+    super('Cannot delete an event with existing booking records')
+    this.name = 'EventHasBookingsError'
+  }
+}
+
 export async function deleteEvent(eventId: string) {
-  return Event.findByIdAndDelete(eventId).lean().exec()
+  await Booking.init()
+
+  // Protect event deletion and booking integrity within one transaction.
+  return mongoose.connection.transaction(async (session) => {
+    // Modify the event first so competing booking operations
+    // encounter a transaction conflict instead of creating orphaned records.
+    const event = await Event.findByIdAndDelete(eventId, {
+      session,
+    })
+      .lean()
+      .exec()
+
+    if (!event) {
+      return null
+    }
+
+    // Check all booking records, including cancelled bookings,
+    // because historical records still depend on event information.
+    const existingBooking = await Booking.exists({
+      event: event._id,
+    })
+      .session(session)
+      .exec()
+
+    // Throwing aborts the transaction and restores the deleted event.
+    if (existingBooking) {
+      throw new EventHasBookingsError()
+    }
+
+    return event
+  })
 }
 
 export async function addEventSeats(

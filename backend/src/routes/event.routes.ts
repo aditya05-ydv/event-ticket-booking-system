@@ -1,3 +1,5 @@
+
+import { EventHasBookingsError } from '../services/event.service.js'
 import { bookEventSchema } from '../validators/booking.validator.js'
 import { bookEvent, BookingPriceError } from '../services/booking.service.js'
 import { Router } from 'express'
@@ -151,10 +153,18 @@ router.delete('/:id', requireAdmin, async (req, res, next) => {
       message: 'Event deleted successfully',
     })
   } catch (error) {
+    // Protect existing bookings and preserve historical event records.
+    if (error instanceof EventHasBookingsError) {
+      res.status(409).json({
+        message: error.message,
+      })
+      return
+    }
+
+    // Forward unexpected database errors to the error handler.
     next(error)
   }
 })
-
 router.post('/:id/add-seats', requireAdmin, async (req, res, next) => {
   try {
     const id = eventIdSchema.safeParse(req.params.id)
