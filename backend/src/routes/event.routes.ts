@@ -6,10 +6,16 @@ import {
 import {
   createEventSchema,
   searchEventSchema,
+    eventIdSchema,
+  updateEventSchema,
+  addSeatsSchema,
 } from '../validators/event.validator.js'
 import {
   createEvent,
   findUpcomingEvents,
+    updateEvent,
+  deleteEvent,
+  addEventSeats,
 } from '../services/event.service.js'
 import { isDuplicateKeyError } from '../utils/database-errors.js'
 
@@ -78,6 +84,110 @@ router.get('/search', async (req, res, next) => {
     const events = await findUpcomingEvents(result.data)
 
     res.status(200).json({ events })
+  } catch (error) {
+    next(error)
+  }
+})
+router.put('/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const id = eventIdSchema.safeParse(req.params.id)
+    const result = updateEventSchema.safeParse(req.body)
+
+    if (!id.success || !result.success) {
+      res.status(400).json({
+        message: 'Invalid event update data',
+      })
+      return
+    }
+
+    const event = await updateEvent(id.data, result.data)
+
+    if (!event) {
+      res.status(404).json({
+        message: 'Event not found',
+      })
+      return
+    }
+
+    res.status(200).json({
+      message: 'Event updated successfully',
+      event,
+    })
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      res.status(409).json({
+        message: 'Event code already exists',
+      })
+      return
+    }
+
+    next(error)
+  }
+})
+
+router.delete('/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const id = eventIdSchema.safeParse(req.params.id)
+
+    if (!id.success) {
+      res.status(400).json({
+        message: 'Invalid event ID',
+      })
+      return
+    }
+
+    const event = await deleteEvent(id.data)
+
+    if (!event) {
+      res.status(404).json({
+        message: 'Event not found',
+      })
+      return
+    }
+
+    res.status(200).json({
+      message: 'Event deleted successfully',
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.post('/:id/add-seats', requireAdmin, async (req, res, next) => {
+  try {
+    const id = eventIdSchema.safeParse(req.params.id)
+    const result = addSeatsSchema.safeParse(req.body)
+
+    if (!id.success || !result.success) {
+      res.status(400).json({
+        message: 'Invalid event ID or seat quantity',
+      })
+      return
+    }
+
+    const outcome = await addEventSeats(
+      id.data,
+      result.data.seats,
+    )
+
+    if (outcome.status === 'not_found') {
+      res.status(404).json({
+        message: 'Event not found',
+      })
+      return
+    }
+
+    if (outcome.status === 'overflow') {
+      res.status(409).json({
+        message: 'Maximum seat capacity exceeded',
+      })
+      return
+    }
+
+    res.status(200).json({
+      message: 'Seats added successfully',
+      event: outcome.event,
+    })
   } catch (error) {
     next(error)
   }

@@ -2,6 +2,7 @@ import { Event } from '../models/Event.js'
 import type {
   CreateEventInput,
   SearchEventInput,
+    UpdateEventInput,
 } from '../validators/event.validator.js'
 
 export async function createEvent(input: CreateEventInput) {
@@ -55,4 +56,51 @@ export async function findUpcomingEvents(
     .sort({ date: 1, _id: 1 })
     .lean()
     .exec()
+}
+export async function updateEvent(
+  eventId: string,
+  input: UpdateEventInput,
+) {
+  await Event.init()
+
+  return Event.findByIdAndUpdate(
+    eventId,
+    { $set: input },
+    {
+      new: true,
+      runValidators: true,
+    },
+  ).lean().exec()
+}
+
+export async function deleteEvent(eventId: string) {
+  return Event.findByIdAndDelete(eventId).lean().exec()
+}
+
+export async function addEventSeats(
+  eventId: string,
+  seats: number,
+) {
+  const event = await Event.findOneAndUpdate(
+    {
+      _id: eventId,
+      seatsAvailable: {
+        $lte: Number.MAX_SAFE_INTEGER - seats,
+      },
+    },
+    {
+      $inc: { seatsAvailable: seats },
+    },
+    { new: true },
+  ).lean().exec()
+
+  if (event) {
+    return { status: 'success', event } as const
+  }
+
+  const exists = await Event.exists({ _id: eventId })
+
+  return {
+    status: exists ? 'overflow' : 'not_found',
+  } as const
 }

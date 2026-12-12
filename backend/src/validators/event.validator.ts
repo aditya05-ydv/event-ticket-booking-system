@@ -68,3 +68,24 @@ export const searchEventSchema = z.object({
 
 export type CreateEventInput = z.infer<typeof createEventSchema>
 export type SearchEventInput = z.infer<typeof searchEventSchema>
+
+export const eventIdSchema = z.string()
+  .regex(/^[a-fA-F0-9]{24}$/, 'Invalid event ID')
+
+export const updateEventSchema = createEventSchema
+  .omit({ seatsAvailable: true })
+  .partial()
+  .refine(
+    (data) => Object.keys(data).length > 0,
+    { message: 'At least one field must be provided' },
+  )
+
+export const addSeatsSchema = z.object({
+  seats: z.number()
+    .int()
+    .positive()
+    .max(Number.MAX_SAFE_INTEGER),
+}).strict()
+
+export type UpdateEventInput = z.infer<typeof updateEventSchema>
+
