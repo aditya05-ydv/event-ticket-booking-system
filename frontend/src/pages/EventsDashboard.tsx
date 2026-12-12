@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/useAuth'
@@ -44,7 +45,8 @@ const categoryStyles: Record<Event['category'], string> = {
 
 function EventsDashboard() {
   const { token } = useAuth()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+const [filterError, setFilterError] = useState('')
   const [result, setResult] = useState<EventsResult | null>(null)
 
   // Forward only filters supported by the backend API.
@@ -60,6 +62,87 @@ function EventsDashboard() {
 
   const query = filters.toString()
 
+  // Convert API timestamps into local calendar dates for date inputs.
+function getDateInputValue(key: string) {
+  const value = searchParams.get(key)
+
+  if (!value) return ''
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return ''
+
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+// Validate and apply advanced filters while preserving name and category.
+function handleApplyFilters(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault()
+  setFilterError('')
+
+  const formData = new FormData(event.currentTarget)
+
+  const venue = String(formData.get('venue') ?? '').trim()
+  const minPrice = String(formData.get('minPrice') ?? '')
+  const maxPrice = String(formData.get('maxPrice') ?? '')
+  const startDate = String(formData.get('startDate') ?? '')
+  const endDate = String(formData.get('endDate') ?? '')
+
+  // Reject invalid price ranges before making an API request.
+  if (
+    minPrice !== '' &&
+    maxPrice !== '' &&
+    Number(minPrice) > Number(maxPrice)
+  ) {
+    setFilterError('Minimum price cannot exceed maximum price.')
+    return
+  }
+
+  // Reject reversed date ranges.
+  if (startDate && endDate && startDate > endDate) {
+    setFilterError('Start date cannot be after end date.')
+    return
+  }
+
+  const nextParams = new URLSearchParams()
+
+  const name = searchParams.get('name')
+  const category = searchParams.get('category')
+
+  if (name) nextParams.set('name', name)
+  if (venue) nextParams.set('venue', venue)
+  if (category) nextParams.set('category', category)
+
+  if (minPrice !== '') nextParams.set('minPrice', minPrice)
+  if (maxPrice !== '') nextParams.set('maxPrice', maxPrice)
+
+  // Include the complete selected date range in local time.
+  if (startDate) {
+    nextParams.set(
+      'startDate',
+      new Date(`${startDate}T00:00:00`).toISOString(),
+    )
+  }
+
+  if (endDate) {
+    nextParams.set(
+      'endDate',
+      new Date(`${endDate}T23:59:59.999`).toISOString(),
+    )
+  }
+
+  setSearchParams(nextParams)
+}
+
+// Reset all search filters and retrieve upcoming events.
+function handleClearFilters() {
+  setFilterError('')
+  setSearchParams({})
+}
   const endpoint = query
     ? `/events/search?${query}`
     : '/events'
@@ -148,6 +231,112 @@ function EventsDashboard() {
         </div>
       ) : (
         <>
+        {/* Advanced event search filters */}
+<form
+  key={query}
+  onSubmit={handleApplyFilters}
+  className="mb-8 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
+>
+  <div className="mb-5">
+    <h2 className="text-xl font-bold text-gray-900">
+      Filter Events
+    </h2>
+
+    <p className="mt-1 text-sm text-gray-500">
+      Find events that match your location, budget and schedule.
+    </p>
+  </div>
+
+  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    <label className="flex flex-col gap-2 text-sm font-semibold text-gray-700">
+      Venue
+
+      <input
+        name="venue"
+        type="text"
+        defaultValue={searchParams.get('venue') ?? ''}
+        placeholder="Enter venue"
+        className="min-w-0 rounded-xl border border-gray-300 px-3 py-3 font-normal outline-none focus:border-[#7024F8]"
+      />
+    </label>
+
+    <label className="flex flex-col gap-2 text-sm font-semibold text-gray-700">
+      Minimum price
+
+      <input
+        name="minPrice"
+        type="number"
+        min="0"
+        step="0.01"
+        defaultValue={searchParams.get('minPrice') ?? ''}
+        placeholder="₹ 0"
+        className="min-w-0 rounded-xl border border-gray-300 px-3 py-3 font-normal outline-none focus:border-[#7024F8]"
+      />
+    </label>
+
+    <label className="flex flex-col gap-2 text-sm font-semibold text-gray-700">
+      Maximum price
+
+      <input
+        name="maxPrice"
+        type="number"
+        min="0"
+        step="0.01"
+        defaultValue={searchParams.get('maxPrice') ?? ''}
+        placeholder="Any price"
+        className="min-w-0 rounded-xl border border-gray-300 px-3 py-3 font-normal outline-none focus:border-[#7024F8]"
+      />
+    </label>
+
+    <label className="flex flex-col gap-2 text-sm font-semibold text-gray-700">
+      Start date
+
+      <input
+        name="startDate"
+        type="date"
+        defaultValue={getDateInputValue('startDate')}
+        className="min-w-0 rounded-xl border border-gray-300 px-3 py-3 font-normal outline-none focus:border-[#7024F8]"
+      />
+    </label>
+
+    <label className="flex flex-col gap-2 text-sm font-semibold text-gray-700">
+      End date
+
+      <input
+        name="endDate"
+        type="date"
+        defaultValue={getDateInputValue('endDate')}
+        className="min-w-0 rounded-xl border border-gray-300 px-3 py-3 font-normal outline-none focus:border-[#7024F8]"
+      />
+    </label>
+  </div>
+
+  {filterError && (
+    <p
+      role="alert"
+      className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
+    >
+      {filterError}
+    </p>
+  )}
+
+  <div className="mt-6 flex flex-wrap items-center gap-3">
+    <button
+      type="submit"
+      className="cursor-pointer rounded-full bg-[#7024F8] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#591BC7]"
+    >
+      Apply Filters
+    </button>
+
+    <button
+      type="reset"
+      onClick={handleClearFilters}
+      className="cursor-pointer rounded-full border border-gray-300 px-6 py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
+    >
+      Clear Filters
+    </button>
+  </div>
+</form>
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-bold text-gray-900">
               {query ? 'Search Results' : 'Upcoming Events'}
