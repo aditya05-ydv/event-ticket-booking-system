@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { FormEvent } from 'react'
+import { useAuth } from '../auth/useAuth'
 
 const categories = [
   { label: 'All Events', value: '' },
@@ -12,6 +13,13 @@ const categories = [
 function Navbar() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { user, logout } = useAuth()
+
+// Clear the authenticated session and return to the homepage.
+function handleLogout() {
+  logout()
+  navigate('/', { replace: true })
+}
 
   const params = new URLSearchParams(location.search)
   const selectedCategory = params.get('category') ?? ''
@@ -113,24 +121,47 @@ function Navbar() {
         </form>
 
         {/* Login navigation */}
-        <Link
-          to="/login"
-          className="ml-auto flex items-center gap-2 rounded-full border border-gray-300 px-6 py-3 font-semibold text-[#141414] transition-colors hover:bg-gray-100 lg:ml-0"
-        >
-          <svg
-            className="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="7" r="4" />
-            <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
-          </svg>
+        {/* Display navigation controls based on authentication state. */}
+{user ? (
+  <div className="ml-auto flex items-center gap-3 lg:ml-0">
+    <div className="min-w-0">
+      <p className="max-w-[150px] truncate text-sm font-semibold text-[#141414]">
+        {user.name}
+      </p>
 
-          Login
-        </Link>
+      <p className="text-xs text-gray-500">
+        {user.role === 'admin' ? 'Administrator' : 'My Account'}
+      </p>
+    </div>
+
+    <button
+      type="button"
+      onClick={handleLogout}
+      className="cursor-pointer rounded-full border border-gray-300 px-5 py-3 text-sm font-semibold transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+    >
+      Logout
+    </button>
+  </div>
+) : (
+  <Link
+    to="/login"
+    className="ml-auto flex items-center gap-2 rounded-full border border-gray-300 px-6 py-3 font-semibold text-[#141414] transition-colors hover:bg-gray-100 lg:ml-0"
+  >
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="7" r="4" />
+      <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+    </svg>
+
+    Login
+  </Link>
+)}
       </nav>
 
       {/* Category navigation */}
@@ -173,6 +204,15 @@ function Navbar() {
         >
           My Bookings
         </Link>
+        {/* Show administrative navigation only to administrators. */}
+{user?.role === 'admin' && (
+  <Link
+    to="/admin"
+    className="shrink-0 py-4 font-semibold text-[#7024F8] hover:underline"
+  >
+    Admin Dashboard
+  </Link>
+)}
       </nav>
     </header>
   )
