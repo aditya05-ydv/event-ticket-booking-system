@@ -69,3 +69,4 @@ describe('JWT security', () => {
     expect(() => verifyToken(token)).toThrow()
   })
 })
+
