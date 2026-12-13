@@ -146,7 +146,6 @@ describe('Admin Dashboard', () => {
         name: /welcome to evently/i,
       }),
     ).toBeInTheDocument()
-
     expect(
       screen.queryByRole('heading', {
         name: /manage events/i,
@@ -155,28 +154,29 @@ describe('Admin Dashboard', () => {
   })
 
   it('prevents normal users from accessing admin controls', async () => {
-  createSession('user')
-  renderAdminPage()
+    createSession('user')
+    renderAdminPage()
 
-  expect(
-    screen.getByRole('heading', {
-      name: /explore events/i,
-    }),
-  ).toBeInTheDocument()
-
-  // Wait for the redirected dashboard to finish loading.
-  await waitFor(() => {
     expect(
-      screen.queryByText(/loading events/i),
+      await screen.findByRole('heading', {
+        name: /explore events/i,
+        level: 1,
+      }),
+    ).toBeInTheDocument()
+
+    // Wait for the redirected dashboard to finish loading.
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/loading events/i),
+      ).not.toBeInTheDocument()
+    })
+
+    expect(
+      screen.queryByRole('button', {
+        name: /create event/i,
+      }),
     ).not.toBeInTheDocument()
   })
-
-  expect(
-    screen.queryByRole('button', {
-      name: /create event/i,
-    }),
-  ).not.toBeInTheDocument()
-})
 })
 
 describe('Admin event management', () => {

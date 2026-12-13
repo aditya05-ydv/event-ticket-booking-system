@@ -1,5 +1,6 @@
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 
@@ -65,7 +66,10 @@ describe('Events Dashboard', () => {
     renderDashboard()
 
     expect(
-      screen.getByRole('heading', { name: /explore events/i }),
+      screen.getByRole('heading', {
+  name: /explore events/i,
+  level: 1,
+}),
     ).toBeInTheDocument()
   })
 
@@ -361,7 +365,9 @@ describe('Navbar filter preservation', () => {
     renderDashboard('/?name=Music&venue=Delhi&maxPrice=2000')
 
     await userEvent.click(
-      screen.getByRole('link', { name: /^concerts$/i }),
+      within(
+  screen.getByRole('navigation', { name: 'Event categories' }),
+).getByRole('link', { name: /^concerts$/i }),
     )
 
     await waitFor(() => {
