@@ -11,6 +11,28 @@ Evently allows users to discover upcoming events, search and filter events, book
 
 The application emphasizes test-driven development, secure authentication, data integrity, maintainable code, and a responsive user experience.
 
+## Live Deployment
+
+Evently is deployed and publicly accessible.
+
+- **Live Application:** [Evently](https://event-ticket-booking-system-six-chi.vercel.app/)
+- **Backend API:** https://event-ticket-booking-system-5m0x.onrender.com/api
+- **API Health Check:** [Check Backend Status](https://event-ticket-booking-system-5m0x.onrender.com/api/health)
+
+### Deployment Infrastructure
+
+- **Frontend:** Vercel
+- **Backend:** Render
+- **Database:** MongoDB Atlas
+- **Routing:** React Router with Vercel SPA rewrites
+- **Security:** JWT authentication and configured CORS
+
+The backend uses Render's free instance, so the first
+request after inactivity may take 50 seconds or more.
+
+Users can register an account to explore events,
+book tickets, and manage their bookings.
+
 ---
 
 ## 1. Features
