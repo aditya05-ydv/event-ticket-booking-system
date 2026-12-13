@@ -120,18 +120,23 @@ beforeEach(() => {
 })
 
 describe('Admin Dashboard', () => {
-  it('displays event management controls for administrators', () => {
-    createSession('admin')
-    renderAdminPage()
+ it('displays event management controls for administrators', async () => {
+  createSession('admin')
+  renderAdminPage()
 
-    expect(
-      screen.getByRole('heading', { name: /manage events/i }),
-    ).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: /manage events/i }),
+  ).toBeInTheDocument()
 
-    expect(
-      screen.getByRole('button', { name: /create event/i }),
-    ).toBeInTheDocument()
-  })
+  expect(
+    screen.getByRole('button', { name: /create event/i }),
+  ).toBeInTheDocument()
+
+  // Wait for the asynchronous event list to finish loading.
+  expect(
+    await screen.findAllByRole('button', { name: /edit/i }),
+  ).not.toHaveLength(0)
+})
 
   it('redirects unauthenticated users to login', () => {
     renderAdminPage()
@@ -149,22 +154,29 @@ describe('Admin Dashboard', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('prevents normal users from accessing admin controls', () => {
-    createSession('user')
-    renderAdminPage()
+  it('prevents normal users from accessing admin controls', async () => {
+  createSession('user')
+  renderAdminPage()
 
-    expect(
-      screen.getByRole('heading', {
-        name: /explore events/i,
-      }),
-    ).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', {
+      name: /explore events/i,
+    }),
+  ).toBeInTheDocument()
 
+  // Wait for the redirected dashboard to finish loading.
+  await waitFor(() => {
     expect(
-      screen.queryByRole('button', {
-        name: /create event/i,
-      }),
+      screen.queryByText(/loading events/i),
     ).not.toBeInTheDocument()
   })
+
+  expect(
+    screen.queryByRole('button', {
+      name: /create event/i,
+    }),
+  ).not.toBeInTheDocument()
+})
 })
 
 describe('Admin event management', () => {

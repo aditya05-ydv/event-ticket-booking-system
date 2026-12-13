@@ -5,6 +5,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { apiRequest } from '../services/api'
 import TicketBooking from '../components/TicketBooking'
+import FeaturedCarousel from '../components/FeaturedCarousel'
+import CategoryCards from '../components/CategoryCards'
+import FeaturedEvents from '../components/FeaturedEvents'
+import EventDetailsModal from '../components/EventDetailsModal'
+import { getEventImage } from '../data/eventImages'
+
 
 interface Event {
   _id: string
@@ -50,6 +56,8 @@ function EventsDashboard() {
 const [filterError, setFilterError] = useState('')
   const [result, setResult] = useState<EventsResult | null>(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
+  // Track the event selected for viewing its details.
+const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
 
 // Retrieve updated seat availability after a successful booking.
 function refreshEvents() {
@@ -196,28 +204,76 @@ function handleClearFilters() {
     result?.requestKey === requestKey ? result : null
 
   const isLoading = Boolean(token) && !currentResult
-  const events = currentResult?.events ?? []
-  const error = currentResult?.error ?? ''
+const events = currentResult?.events ?? []
+const error = currentResult?.error ?? ''
 
-  return (
-    <section className="mx-auto max-w-7xl px-5 py-8 lg:px-10">
+// Retrieve the selected event using its current data.
+const selectedEvent = events.find(
+  (event) => event._id === selectedEventId,
+)
+
+return (
+  <section className="mx-auto max-w-7xl px-5 py-8 lg:px-10">
 
       {/* Dashboard introduction */}
-      <div className="mb-8 rounded-3xl bg-gradient-to-r from-[#7024F8] to-[#42159A] px-8 py-12 text-white">
-        <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-purple-200">
-          Discover. Book. Experience.
-        </p>
+      {/* Featured promotional carousel */}
+<FeaturedCarousel />
 
-        <h1 className="text-4xl font-bold md:text-5xl">
-          Explore Events
-        </h1>
+{/* Show category discovery only on the All Events homepage. */}
+{!searchParams.get('category') && (
+  <>
+    <h1 className="mb-6 text-3xl font-bold tracking-tight text-gray-900">
+      Explore Events
+    </h1>
 
-        <p className="mt-4 max-w-xl text-purple-100">
-          Discover exciting concerts, conferences, sports events,
-          and theatre performances. Your next experience starts here.
-        </p>
-      </div>
+    <CategoryCards />
+  </>
+)}
+{/* Category-based event discovery */}
 
+
+{/* Highlight upcoming events matching the active filters. */}
+<FeaturedEvents
+  events={events}
+  category={searchParams.get('category') ?? undefined}
+  showPromotions={!token}
+  onEventSelect={setSelectedEventId}
+/>
+
+{/* Display details for the selected event. */}
+{selectedEvent && (
+  <EventDetailsModal
+    event={selectedEvent}
+    onClose={() => setSelectedEventId(null)}
+    onBook={() => {
+      setSelectedEventId(null)
+
+      document
+        .getElementById(`event-${selectedEvent._id}`)
+        ?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        })
+    }}
+  />
+)}
+{/* Display details for the selected event. */}
+{selectedEvent && (
+  <EventDetailsModal
+    event={selectedEvent}
+    onClose={() => setSelectedEventId(null)}
+    onBook={() => {
+      setSelectedEventId(null)
+
+      document
+        .getElementById(`event-${selectedEvent._id}`)
+        ?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        })
+    }}
+  />
+)}
       {/* Event APIs require an authenticated session. */}
       {!token ? (
         <div className="rounded-2xl border border-gray-200 bg-white p-12 text-center">
@@ -238,6 +294,7 @@ function handleClearFilters() {
         </div>
       ) : (
         <>
+        
         {/* Advanced event search filters */}
 <form
   key={query}
@@ -399,16 +456,39 @@ function handleClearFilters() {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {events.map((event) => (
               <article
-                key={event._id}
-                className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-lg"
-              >
-                <div className="flex h-32 items-end bg-gradient-to-br from-purple-100 to-indigo-200 p-5">
-                  <span
-                    className={`rounded-full px-3 py-1 text-sm font-semibold capitalize ${categoryStyles[event.category]}`}
-                  >
-                    {event.category}
-                  </span>
-                </div>
+  key={event._id}
+  id={`event-${event._id}`}
+  className="scroll-mt-40 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-lg"
+>
+              {/* Clickable event poster that opens the details modal. */}
+<button
+  type="button"
+  onClick={() => setSelectedEventId(event._id)}
+  aria-label={`View details for ${event.name}`}
+  className="group relative block aspect-[3/4] w-full cursor-pointer overflow-hidden bg-gradient-to-br from-purple-100 to-indigo-200 text-left"
+>
+  <img
+    src={getEventImage(event.category, event._id)}
+    alt={`${event.category} illustration`}
+    loading="lazy"
+    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+    onError={(error) => {
+      error.currentTarget.style.display = 'none'
+    }}
+  />
+
+  <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+
+  <span
+    className={`absolute left-4 top-4 rounded-full px-3 py-1 text-sm font-semibold capitalize ${categoryStyles[event.category]}`}
+  >
+    {event.category}
+  </span>
+
+  <span className="absolute inset-x-0 bottom-0 bg-black/70 px-4 py-3 text-center text-sm font-semibold text-white transition-colors group-hover:bg-[#7024F8]">
+    View Details →
+  </span>
+</button>  
 
                 <div className="space-y-4 p-5">
                   <div>

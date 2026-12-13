@@ -150,6 +150,22 @@ describe('My Bookings', () => {
       }),
     )
 
+    // Verify confirmation is required before cancellation.
+    expect(
+      screen.getByRole('alertdialog'),
+    ).toBeInTheDocument()
+
+    expect(mockApiRequest).not.toHaveBeenCalledWith(
+      '/bookings/booking-123/cancel',
+      expect.anything(),
+    )
+
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Yes, Cancel',
+      }),
+    )
+
     await waitFor(() => {
       expect(mockApiRequest).toHaveBeenCalledWith(
         '/bookings/booking-123/cancel',
@@ -169,6 +185,47 @@ describe('My Bookings', () => {
         name: /cancel booking/i,
       }),
     ).not.toBeInTheDocument()
+  })
+
+  it('preserves the booking when the user chooses Keep Booking', async () => {
+    createSession()
+    renderMyBookings()
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: /cancel booking/i,
+      }),
+    )
+
+    expect(
+      screen.getByRole('alertdialog'),
+    ).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Keep Booking',
+      }),
+    )
+
+    expect(
+      screen.queryByRole('alertdialog'),
+    ).not.toBeInTheDocument()
+
+    expect(
+      screen.getByText(/^confirmed$/i),
+    ).toBeInTheDocument()
+
+    // Dismissing the popup must not send a cancellation request.
+    expect(mockApiRequest).not.toHaveBeenCalledWith(
+      '/bookings/booking-123/cancel',
+      expect.anything(),
+    )
+
+    expect(
+      screen.getByRole('button', {
+        name: /cancel booking/i,
+      }),
+    ).toBeEnabled()
   })
 
   it('prevents cancellation after an event has started', async () => {
@@ -239,6 +296,13 @@ describe('My Bookings', () => {
     await userEvent.click(
       await screen.findByRole('button', {
         name: /cancel booking/i,
+      }),
+    )
+
+    // Confirm cancellation before testing the API failure.
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Yes, Cancel',
       }),
     )
 

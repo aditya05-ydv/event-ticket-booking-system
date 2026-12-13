@@ -59,6 +59,9 @@ function MyBookings() {
   const [result, setResult] = useState<BookingsResult | null>(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  // Store the booking awaiting cancellation confirmation.
+const [pendingCancellation, setPendingCancellation] =
+  useState<Booking | null>(null)
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
   const [currentTime, setCurrentTime] = useState(() => Date.now())
@@ -200,6 +203,57 @@ function MyBookings() {
 
   return (
     <section className="mx-auto max-w-6xl px-5 py-8 lg:px-10">
+      {/* Confirm cancellation before sending the request. */}
+{pendingCancellation && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="cancel-dialog-title"
+      className="w-full max-w-md rounded-3xl bg-white p-7 text-center shadow-2xl"
+    >
+      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-3xl text-red-600">
+        ⚠
+      </div>
+
+      <h2
+        id="cancel-dialog-title"
+        className="text-2xl font-bold text-gray-900"
+      >
+        Cancel your booking?
+      </h2>
+
+      <p className="mt-3 text-gray-500">
+        Are you sure you want to cancel your booking for{' '}
+        <strong>{pendingCancellation.event.name}</strong>?
+        This action cannot be undone.
+      </p>
+
+      <div className="mt-7 grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setPendingCancellation(null)}
+          className="cursor-pointer rounded-xl border border-gray-300 px-4 py-3 font-semibold text-gray-700 hover:bg-gray-100"
+        >
+          Keep Booking
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const booking = pendingCancellation
+
+            setPendingCancellation(null)
+            void handleCancelBooking(booking, Date.now())
+          }}
+          className="cursor-pointer rounded-xl bg-red-600 px-4 py-3 font-semibold text-white hover:bg-red-700"
+        >
+          Yes, Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
       {/* Booking history introduction */}
       <div className="mb-8 rounded-3xl bg-gradient-to-r from-[#7024F8] to-[#42159A] px-8 py-10 text-white">
@@ -395,7 +449,7 @@ function MyBookings() {
                     <button
                       type="button"
                       disabled={cancellingId !== null}
-                      onClick={() => handleCancelBooking(booking, Date.now())}
+                      onClick={() => setPendingCancellation(booking)}
                       className="cursor-pointer rounded-full border border-red-200 px-5 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {cancellingId === booking._id

@@ -86,7 +86,9 @@ describe('Events Dashboard', () => {
     renderDashboard()
 
     expect(
-      await screen.findByText('Music Festival'),
+      await screen.findByRole('button', {
+  name: 'View details for Music Festival',
+}),
     ).toBeInTheDocument()
 
     expect(screen.getByText('Delhi Stadium')).toBeInTheDocument()
@@ -113,7 +115,9 @@ describe('Events Dashboard', () => {
     })
 
     expect(
-      await screen.findByText('Music Festival'),
+      await screen.findByRole('button', {
+  name: 'View details for Music Festival',
+}),
     ).toBeInTheDocument()
   })
 
@@ -143,20 +147,27 @@ describe('Events Dashboard', () => {
   })
 })
 describe('Advanced event filters', () => {
-  it('displays all required advanced filter controls', () => {
-    createSession()
-    renderDashboard()
+ it('displays all required advanced filter controls', async () => {
+  createSession()
+  renderDashboard()
 
-    expect(screen.getByLabelText(/^venue$/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^minimum price$/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^maximum price$/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^start date$/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^end date$/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/^venue$/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/^minimum price$/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/^maximum price$/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/^start date$/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/^end date$/i)).toBeInTheDocument()
 
-    expect(
-      screen.getByRole('button', { name: /apply filters/i }),
-    ).toBeInTheDocument()
-  })
+  expect(
+    screen.getByRole('button', { name: /apply filters/i }),
+  ).toBeInTheDocument()
+
+  // Wait for the event data to finish loading.
+  expect(
+    await screen.findByRole('button', {
+      name: 'View details for Music Festival',
+    }),
+  ).toBeInTheDocument()
+})
 
   it('searches events by venue and ticket price range', async () => {
     createSession()
